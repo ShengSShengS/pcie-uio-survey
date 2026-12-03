@@ -1,0 +1,73 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 571" width="1120" height="571" role="img" aria-labelledby="title description">
+<title id="title">同一笔远端 DMA 写的三种路径</title>
+<desc id="description">NIC 接在 Socket 0，D0 归 Socket 1。A、C 来自 PCI-SIG 示例，B 是架构对照。</desc>
+<defs><marker id="blue" markerWidth="9" markerHeight="9" viewBox="0 0 9 9" refX="8" refY="4.5" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0 L9 4.5 L0 9 Z" fill="#185eac"/></marker>
+<marker id="teal" markerWidth="9" markerHeight="9" viewBox="0 0 9 9" refX="8" refY="4.5" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0 L9 4.5 L0 9 Z" fill="#08746c"/></marker>
+<marker id="rust" markerWidth="9" markerHeight="9" viewBox="0 0 9 9" refX="8" refY="4.5" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0 L9 4.5 L0 9 Z" fill="#994521"/></marker>
+<marker id="purple" markerWidth="9" markerHeight="9" viewBox="0 0 9 9" refX="8" refY="4.5" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0 L9 4.5 L0 9 Z" fill="#6a4694"/></marker>
+<marker id="grey" markerWidth="9" markerHeight="9" viewBox="0 0 9 9" refX="8" refY="4.5" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0 L9 4.5 L0 9 Z" fill="#b2c4d4"/></marker></defs>
+<g font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', 'Segoe UI', sans-serif">
+<rect x="1" y="1" width="1118" height="569" rx="18" fill="#f8fbff" stroke="#b2c4d4" stroke-width="1.5"/>
+<text x="32" y="44" fill="#15283a" font-size="28" font-weight="700" text-anchor="start">同一笔远端 DMA 写的三种路径</text>
+<text x="33" y="73" fill="#42566a" font-size="17" font-weight="400" text-anchor="start">NIC 接在 Socket 0，D0 归 Socket 1。A、C 来自 PCI-SIG 示例，B 是架构对照。</text>
+<rect x="28" y="97" width="348" height="386" rx="12" fill="#fff0e5" stroke="#994521" stroke-width="1.5"/>
+<text x="44" y="125" fill="#15283a" font-size="19" font-weight="700" text-anchor="start">A · Legacy + 入口写缓存</text>
+<text x="44" y="149" fill="#42566a" font-size="15" font-weight="400" text-anchor="start">PCI-SIG 示例</text>
+<text x="74" y="184" fill="#15283a" font-size="14" font-weight="700" text-anchor="middle">NIC</text>
+<path d="M 74 192 L 74 439" fill="none" stroke="#b2c4d4" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="7 6"/>
+<text x="183" y="184" fill="#15283a" font-size="14" font-weight="700" text-anchor="middle">RC · S0</text>
+<path d="M 183 192 L 183 439" fill="none" stroke="#b2c4d4" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="7 6"/>
+<text x="333" y="184" fill="#15283a" font-size="14" font-weight="700" text-anchor="middle">HA · S1</text>
+<path d="M 333 192 L 333 439" fill="none" stroke="#b2c4d4" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="7 6"/>
+<rect x="386" y="97" width="348" height="386" rx="12" fill="#f2f6fa" stroke="#b2c4d4" stroke-width="1.5"/>
+<text x="402" y="125" fill="#15283a" font-size="19" font-weight="700" text-anchor="start">B · Legacy + Direct Home</text>
+<text x="402" y="149" fill="#42566a" font-size="15" font-weight="400" text-anchor="start">架构推断</text>
+<text x="432" y="184" fill="#15283a" font-size="14" font-weight="700" text-anchor="middle">NIC</text>
+<path d="M 432 192 L 432 439" fill="none" stroke="#b2c4d4" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="7 6"/>
+<text x="541" y="184" fill="#15283a" font-size="14" font-weight="700" text-anchor="middle">RC · S0</text>
+<path d="M 541 192 L 541 439" fill="none" stroke="#b2c4d4" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="7 6"/>
+<text x="691" y="184" fill="#15283a" font-size="14" font-weight="700" text-anchor="middle">HA · S1</text>
+<path d="M 691 192 L 691 439" fill="none" stroke="#b2c4d4" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="7 6"/>
+<rect x="744" y="97" width="348" height="386" rx="12" fill="#e0f3ef" stroke="#08746c" stroke-width="1.5"/>
+<text x="760" y="125" fill="#15283a" font-size="19" font-weight="700" text-anchor="start">C · UIO + Direct Home</text>
+<text x="760" y="149" fill="#42566a" font-size="15" font-weight="400" text-anchor="start">PCI-SIG 示例</text>
+<text x="790" y="184" fill="#15283a" font-size="14" font-weight="700" text-anchor="middle">NIC</text>
+<path d="M 790 192 L 790 439" fill="none" stroke="#b2c4d4" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="7 6"/>
+<text x="899" y="184" fill="#15283a" font-size="14" font-weight="700" text-anchor="middle">RC · S0</text>
+<path d="M 899 192 L 899 439" fill="none" stroke="#b2c4d4" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="7 6"/>
+<text x="1049" y="184" fill="#15283a" font-size="14" font-weight="700" text-anchor="middle">HA · S1</text>
+<path d="M 1049 192 L 1049 439" fill="none" stroke="#b2c4d4" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="7 6"/>
+<path d="M 74 225 L 183 225" fill="none" stroke="#185eac" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#blue)"/>
+<text x="128.5" y="217" fill="#185eac" font-size="14" font-weight="600" text-anchor="middle">Posted MWr</text>
+<path d="M 183 267 L 333 267" fill="none" stroke="#994521" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#rust)"/>
+<text x="258.0" y="259" fill="#994521" font-size="14" font-weight="600" text-anchor="middle">取所有权</text>
+<path d="M 333 305 L 183 305" fill="none" stroke="#994521" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#rust)"/>
+<text x="258.0" y="297" fill="#994521" font-size="14" font-weight="600" text-anchor="middle">返回数据与所有权</text>
+<text x="45" y="338" fill="#994521" font-size="14" font-weight="600" text-anchor="start">入口缓存更新</text>
+<path d="M 183 375 L 333 375" fill="none" stroke="#994521" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#rust)"/>
+<text x="258.0" y="367" fill="#994521" font-size="14" font-weight="600" text-anchor="middle">写回</text>
+<path d="M 333 418 L 183 418" fill="none" stroke="#994521" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#rust)"/>
+<text x="258.0" y="410" fill="#994521" font-size="14" font-weight="600" text-anchor="middle">内部完成</text>
+<text x="44" y="463" fill="#994521" font-size="15" font-weight="700" text-anchor="start">两次跨 Socket 往返（示例）</text>
+<path d="M 432 225 L 541 225" fill="none" stroke="#185eac" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#blue)"/>
+<text x="486.5" y="217" fill="#185eac" font-size="14" font-weight="600" text-anchor="middle">Posted MWr</text>
+<path d="M 541 276 L 691 276" fill="none" stroke="#185eac" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#blue)"/>
+<text x="616.0" y="268" fill="#185eac" font-size="14" font-weight="600" text-anchor="middle">写请求直达</text>
+<text x="675" y="320" fill="#08746c" font-size="14" font-weight="600" text-anchor="end">目标端更新</text>
+<path d="M 691 370 L 541 370" fill="none" stroke="#994521" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="7 6" marker-end="url(#rust)"/>
+<text x="616.0" y="362" fill="#994521" font-size="14" font-weight="600" text-anchor="middle">内部确认视实现</text>
+<text x="402" y="463" fill="#15283a" font-size="15" font-weight="700" text-anchor="start">无逐笔 PCIe 写完成</text>
+<path d="M 790 225 L 899 225" fill="none" stroke="#185eac" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#blue)"/>
+<text x="844.5" y="217" fill="#185eac" font-size="14" font-weight="600" text-anchor="middle">UIOMWr</text>
+<path d="M 899 276 L 1049 276" fill="none" stroke="#185eac" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#blue)"/>
+<text x="974.0" y="268" fill="#185eac" font-size="14" font-weight="600" text-anchor="middle">写请求直达</text>
+<text x="1034" y="320" fill="#08746c" font-size="14" font-weight="600" text-anchor="end">目标端更新</text>
+<path d="M 1049 370 L 899 370" fill="none" stroke="#08746c" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#teal)"/>
+<text x="974.0" y="362" fill="#08746c" font-size="14" font-weight="600" text-anchor="middle">内部返回</text>
+<path d="M 899 418 L 790 418" fill="none" stroke="#08746c" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#teal)"/>
+<text x="844.5" y="410" fill="#08746c" font-size="14" font-weight="600" text-anchor="middle">UIOWrCpl</text>
+<text x="760" y="463" fill="#08746c" font-size="15" font-weight="700" text-anchor="start">一组跨 Socket 写与返回（示例）</text>
+<text x="34" y="520" fill="#42566a" font-size="16" font-weight="400" text-anchor="start">B、C 共享 Direct Home 的路由优势。A 的入口写缓存路径含取所有权和写回。</text>
+<text x="34" y="545" fill="#42566a" font-size="16" font-weight="400" text-anchor="start">三条路径均省略额外的 snoop、失效和部分写合并。</text>
+</g>
+</svg>

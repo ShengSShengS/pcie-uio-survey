@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 449" width="1200" height="449" role="img" aria-labelledby="title description">
+<title id="title">DPDK 的远端流量可以由两种发起方产生</title>
+<desc id="description">假定 NIC 接入 Socket 0。分别移动 worker 和 DMA 的目标缓冲区，观察哪段流量跨越 Socket。</desc>
+<defs>
+<marker id="blue" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0L10 5L0 10Z" fill="#1761ab"/></marker>
+<marker id="teal" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0L10 5L0 10Z" fill="#08766e"/></marker>
+<marker id="purple" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0L10 5L0 10Z" fill="#694892"/></marker>
+<marker id="rust" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0L10 5L0 10Z" fill="#994a28"/></marker>
+<marker id="grey" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0L10 5L0 10Z" fill="#5e7181"/></marker>
+</defs>
+<g font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif">
+<rect x="1" y="1" width="1198" height="447" rx="18" fill="#f8fbff" stroke="#b1c5d5" stroke-width="1.5"/>
+<text x="30" y="45" font-size="29" text-anchor="start" fill="#15283a" font-weight="700">DPDK 的远端流量可以由两种发起方产生</text>
+<text x="30" y="76" font-size="17" text-anchor="start" fill="#415469" font-weight="400">假定 NIC 接入 Socket 0。分别移动 worker 和 DMA 的目标缓冲区，观察哪段流量跨越 Socket。</text>
+<text x="34" y="125" font-size="21" text-anchor="start" fill="#15283a" font-weight="700">A  NIC 和 mbuf 本地，worker 在远端</text>
+<rect x="34" y="146" width="356" height="70" rx="10" fill="#e6f5f0" stroke="#08766e" stroke-width="1.5"/>
+<text x="212.0" y="179.0" font-size="18" text-anchor="middle" fill="#15283a" font-weight="700">NIC → RC0 → 本地 mbuf</text>
+<text x="212.0" y="202.0" font-size="14" text-anchor="middle" fill="#415469" font-weight="400">Socket 0</text>
+<rect x="843" y="146" width="322" height="70" rx="10" fill="#e6f5f0" stroke="#08766e" stroke-width="1.5"/>
+<text x="1004.0" y="179.0" font-size="18" text-anchor="middle" fill="#15283a" font-weight="700">Socket 1 worker</text>
+<text x="1004.0" y="202.0" font-size="14" text-anchor="middle" fill="#415469" font-weight="400">Socket 1</text>
+<path d="M 390 181 L 843 181" fill="none" stroke="#08766e" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#teal)"/>
+<text x="617" y="169" font-size="15" text-anchor="middle" fill="#08766e" font-weight="700">缓存行数据返回 worker</text>
+<text x="34" y="289" font-size="21" text-anchor="start" fill="#15283a" font-weight="700">B  NIC 本地，DMA 目标在远端</text>
+<rect x="34" y="310" width="356" height="70" rx="10" fill="#eaf3ff" stroke="#1761ab" stroke-width="1.5"/>
+<text x="212.0" y="343.0" font-size="18" text-anchor="middle" fill="#15283a" font-weight="700">NIC → RC0</text>
+<text x="212.0" y="366.0" font-size="14" text-anchor="middle" fill="#415469" font-weight="400">Socket 0</text>
+<rect x="843" y="310" width="322" height="70" rx="10" fill="#eaf3ff" stroke="#1761ab" stroke-width="1.5"/>
+<text x="1004.0" y="343.0" font-size="18" text-anchor="middle" fill="#15283a" font-weight="700">HA1 → 远端 mbuf 或队列</text>
+<text x="1004.0" y="366.0" font-size="14" text-anchor="middle" fill="#415469" font-weight="400">Socket 1</text>
+<path d="M 390 345 L 843 345" fill="none" stroke="#1761ab" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#blue)"/>
+<text x="617" y="333" font-size="15" text-anchor="middle" fill="#1761ab" font-weight="700">入站 DMA 写经 Socket fabric</text>
+<path d="M 843 226 L 390 226" fill="none" stroke="#08766e" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#teal)" stroke-dasharray="6 5"/>
+<text x="617" y="249" font-size="15" text-anchor="middle" fill="#08766e" font-weight="700">远端 CPU 发起读取</text>
+<text x="34" y="421" font-size="16" text-anchor="start" fill="#15283a" font-weight="400">A 中跨 Socket 的阶段由 CPU 发起。B 中的 DMA 路径要查 RC、Home、排序与完成。</text>
+</g>
+</svg>

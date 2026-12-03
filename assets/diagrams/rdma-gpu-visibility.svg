@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 380" width="1200" height="380" role="img" aria-labelledby="title description">
+<title id="title">NIC 收到 RDMA 写后，数据与通知可以去两个目标</title>
+<desc id="description">架构示例。网络事务、PCIe 完成、CPU 读 CQE 和 GPU 消费缓冲区各有自己的同步条件。</desc>
+<defs>
+<marker id="blue" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0L10 5L0 10Z" fill="#1761ab"/></marker>
+<marker id="teal" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0L10 5L0 10Z" fill="#08766e"/></marker>
+<marker id="purple" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0L10 5L0 10Z" fill="#694892"/></marker>
+<marker id="rust" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0L10 5L0 10Z" fill="#994a28"/></marker>
+<marker id="grey" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0L10 5L0 10Z" fill="#5e7181"/></marker>
+</defs>
+<g font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif">
+<rect x="1" y="1" width="1198" height="378" rx="18" fill="#f8fbff" stroke="#b1c5d5" stroke-width="1.5"/>
+<text x="30" y="45" font-size="29" text-anchor="start" fill="#15283a" font-weight="700">NIC 收到 RDMA 写后，数据与通知可以去两个目标</text>
+<text x="30" y="76" font-size="17" text-anchor="start" fill="#415469" font-weight="400">架构示例。网络事务、PCIe 完成、CPU 读 CQE 和 GPU 消费缓冲区各有自己的同步条件。</text>
+<rect x="34" y="157" width="171" height="69" rx="10" fill="#f3f6f9" stroke="#5e7181" stroke-width="1.5"/>
+<text x="119.5" y="189.5" font-size="18" text-anchor="middle" fill="#15283a" font-weight="700">远端主机</text>
+<text x="119.5" y="212.5" font-size="14" text-anchor="middle" fill="#415469" font-weight="400">RDMA 发起端</text>
+<rect x="300" y="157" width="198" height="69" rx="10" fill="#eaf3ff" stroke="#1761ab" stroke-width="1.5"/>
+<text x="399.0" y="189.5" font-size="18" text-anchor="middle" fill="#15283a" font-weight="700">本机 NIC</text>
+<text x="399.0" y="212.5" font-size="14" text-anchor="middle" fill="#415469" font-weight="400">接收网络数据后发 DMA</text>
+<rect x="844" y="110" width="315" height="69" rx="10" fill="#e6f5f0" stroke="#08766e" stroke-width="1.5"/>
+<text x="1001.5" y="142.5" font-size="18" text-anchor="middle" fill="#15283a" font-weight="700">GPU 显存</text>
+<text x="1001.5" y="165.5" font-size="14" text-anchor="middle" fill="#415469" font-weight="400">payload 目标，GPU kernel 消费</text>
+<rect x="844" y="235" width="315" height="69" rx="10" fill="#f3edfa" stroke="#694892" stroke-width="1.5"/>
+<text x="1001.5" y="267.5" font-size="18" text-anchor="middle" fill="#15283a" font-weight="700">主机内存 CQ</text>
+<text x="1001.5" y="290.5" font-size="14" text-anchor="middle" fill="#415469" font-weight="400">通知目标，CPU 或软件轮询</text>
+<path d="M 205 191 L 300 191" fill="none" stroke="#5e7181" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#grey)"/>
+<text x="254" y="178" font-size="15" text-anchor="middle" fill="#5e7181" font-weight="700">网络</text>
+<path d="M 498 180 L 622 180 L 622 144 L 844 144" fill="none" stroke="#08766e" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#teal)"/>
+<text x="730" y="132" font-size="15" text-anchor="middle" fill="#08766e" font-weight="700">PCIe DMA 写 GPU 缓冲区</text>
+<path d="M 498 204 L 622 204 L 622 270 L 844 270" fill="none" stroke="#694892" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#purple)"/>
+<text x="730" y="258" font-size="15" text-anchor="middle" fill="#694892" font-weight="700">DMA 写完成条目</text>
+<text x="35" y="347" font-size="16" text-anchor="start" fill="#15283a" font-weight="400">共享一个完成事件前，先核对传输提供方和 GPU 运行时承诺的可见性范围。</text>
+</g>
+</svg>

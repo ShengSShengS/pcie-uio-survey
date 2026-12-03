@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 604" width="1200" height="604" role="img" aria-labelledby="title description">
+<title id="title">PCIe 从哪里进入，DMA 写由哪里主持</title>
+<desc id="description">主存 D0 在前两例均由 Socket 1 的 HA1 负责。箭头表示写请求的正向路径。</desc>
+<defs>
+<marker id="blue" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0L10 5L0 10Z" fill="#1761ab"/></marker>
+<marker id="teal" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0L10 5L0 10Z" fill="#08766e"/></marker>
+<marker id="purple" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0L10 5L0 10Z" fill="#694892"/></marker>
+<marker id="rust" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0L10 5L0 10Z" fill="#994a28"/></marker>
+<marker id="grey" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0L10 5L0 10Z" fill="#5e7181"/></marker>
+</defs>
+<g font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif">
+<rect x="1" y="1" width="1198" height="602" rx="18" fill="#f8fbff" stroke="#b1c5d5" stroke-width="1.5"/>
+<text x="30" y="45" font-size="29" text-anchor="start" fill="#15283a" font-weight="700">PCIe 从哪里进入，DMA 写由哪里主持</text>
+<text x="30" y="76" font-size="17" text-anchor="start" fill="#415469" font-weight="400">主存 D0 在前两例均由 Socket 1 的 HA1 负责。箭头表示写请求的正向路径。</text>
+<text x="32" y="110" font-size="20" text-anchor="start" fill="#15283a" font-weight="700">A  单入口 · NIC 的链路只接 Socket 0</text>
+<rect x="247" y="123" width="405" height="122" rx="10" fill="#edf4fe" stroke="#9bb6d1" stroke-width="1.5" stroke-dasharray="6 5"/>
+<text x="263" y="145" font-size="15" text-anchor="start" fill="#15283a" font-weight="700">Socket 0</text>
+<rect x="749" y="123" width="414" height="122" rx="10" fill="#e8f6f1" stroke="#8ab2aa" stroke-width="1.5" stroke-dasharray="6 5"/>
+<text x="765" y="145" font-size="15" text-anchor="start" fill="#15283a" font-weight="700">Socket 1</text>
+<rect x="32" y="157" width="138" height="66" rx="10" fill="#eaf3ff" stroke="#1761ab" stroke-width="1.5"/>
+<text x="101.0" y="188.0" font-size="18" text-anchor="middle" fill="#15283a" font-weight="700">NIC</text>
+<text x="101.0" y="211.0" font-size="14" text-anchor="middle" fill="#415469" font-weight="400">端口接 RP0</text>
+<rect x="267" y="157" width="169" height="66" rx="10" fill="#eaf3ff" stroke="#1761ab" stroke-width="1.5"/>
+<text x="351.5" y="188.0" font-size="18" text-anchor="middle" fill="#15283a" font-weight="700">RP0 / RC0</text>
+<text x="351.5" y="211.0" font-size="14" text-anchor="middle" fill="#415469" font-weight="400">PCIe 入口、地址处理</text>
+<rect x="465" y="157" width="164" height="66" rx="10" fill="#eaf3ff" stroke="#1761ab" stroke-width="1.5"/>
+<text x="547.0" y="188.0" font-size="18" text-anchor="middle" fill="#15283a" font-weight="700">I/O 互连</text>
+<text x="547.0" y="211.0" font-size="14" text-anchor="middle" fill="#415469" font-weight="400">按目标地址转发</text>
+<rect x="768" y="157" width="154" height="66" rx="10" fill="#e6f5f0" stroke="#08766e" stroke-width="1.5"/>
+<text x="845.0" y="188.0" font-size="18" text-anchor="middle" fill="#15283a" font-weight="700">HA1</text>
+<text x="845.0" y="211.0" font-size="14" text-anchor="middle" fill="#415469" font-weight="400">主持 D0 一致性</text>
+<rect x="968" y="157" width="172" height="66" rx="10" fill="#e6f5f0" stroke="#08766e" stroke-width="1.5"/>
+<text x="1054.0" y="188.0" font-size="18" text-anchor="middle" fill="#15283a" font-weight="700">目标缓存／内存</text>
+<text x="1054.0" y="211.0" font-size="14" text-anchor="middle" fill="#415469" font-weight="400">数据 D0</text>
+<path d="M 170 190 L 267 190" fill="none" stroke="#1761ab" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#blue)"/>
+<path d="M 436 190 L 465 190" fill="none" stroke="#1761ab" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#blue)"/>
+<path d="M 629 190 L 768 190" fill="none" stroke="#1761ab" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#blue)"/>
+<path d="M 922 190 L 968 190" fill="none" stroke="#1761ab" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#blue)"/>
+<text x="214" y="177" font-size="15" text-anchor="middle" fill="#1761ab" font-weight="700">PCIe</text>
+<text x="699" y="177" font-size="15" text-anchor="middle" fill="#1761ab" font-weight="700">跨 Socket</text>
+<text x="34" y="268" font-size="16" text-anchor="start" fill="#15283a" font-weight="400">写直接送往 HA1。RC0 在路径上，入口处是否分配可写缓存副本由设计决定。</text>
+<text x="32" y="309" font-size="20" text-anchor="start" fill="#15283a" font-weight="700">B  独立入口 · NIC 的另一条主机链路接 Socket 1</text>
+<rect x="749" y="324" width="414" height="106" rx="10" fill="#e8f6f1" stroke="#8ab2aa" stroke-width="1.5" stroke-dasharray="6 5"/>
+<text x="765" y="347" font-size="15" text-anchor="start" fill="#15283a" font-weight="700">Socket 1</text>
+<rect x="32" y="355" width="165" height="55" rx="10" fill="#eaf3ff" stroke="#1761ab" stroke-width="1.5"/>
+<text x="114.5" y="380.5" font-size="18" text-anchor="middle" fill="#15283a" font-weight="700">NIC</text>
+<text x="114.5" y="403.5" font-size="14" text-anchor="middle" fill="#415469" font-weight="400">选用接到 RP1 的端口</text>
+<rect x="768" y="355" width="154" height="55" rx="10" fill="#e6f5f0" stroke="#08766e" stroke-width="1.5"/>
+<text x="845.0" y="380.5" font-size="18" text-anchor="middle" fill="#15283a" font-weight="700">RP1 / RC1</text>
+<text x="845.0" y="403.5" font-size="14" text-anchor="middle" fill="#415469" font-weight="400">Socket 1 PCIe 入口</text>
+<rect x="968" y="355" width="172" height="55" rx="10" fill="#e6f5f0" stroke="#08766e" stroke-width="1.5"/>
+<text x="1054.0" y="380.5" font-size="18" text-anchor="middle" fill="#15283a" font-weight="700">HA1 → D0</text>
+<text x="1054.0" y="403.5" font-size="14" text-anchor="middle" fill="#415469" font-weight="400">本地一致性路径</text>
+<path d="M 197 382 L 768 382" fill="none" stroke="#1761ab" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#blue)"/>
+<text x="496" y="370" font-size="15" text-anchor="middle" fill="#1761ab" font-weight="700">该端口独立的 PCIe 链路</text>
+<path d="M 922 382 L 968 382" fill="none" stroke="#08766e" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#teal)"/>
+<text x="32" y="466" font-size="20" text-anchor="start" fill="#15283a" font-weight="700">C  设备到设备 · 同 Switch 的可达 P2P BAR</text>
+<rect x="32" y="485" width="193" height="64" rx="10" fill="#eaf3ff" stroke="#1761ab" stroke-width="1.5"/>
+<text x="128.5" y="515.0" font-size="18" text-anchor="middle" fill="#15283a" font-weight="700">NIC</text>
+<text x="128.5" y="538.0" font-size="14" text-anchor="middle" fill="#415469" font-weight="400">Requester</text>
+<rect x="409" y="485" width="238" height="64" rx="10" fill="#f3edfa" stroke="#694892" stroke-width="1.5"/>
+<text x="528.0" y="515.0" font-size="18" text-anchor="middle" fill="#15283a" font-weight="700">PCIe Switch</text>
+<text x="528.0" y="538.0" font-size="14" text-anchor="middle" fill="#415469" font-weight="400">支持对等端口转发</text>
+<rect x="873" y="485" width="267" height="64" rx="10" fill="#e6f5f0" stroke="#08766e" stroke-width="1.5"/>
+<text x="1006.5" y="515.0" font-size="18" text-anchor="middle" fill="#15283a" font-weight="700">另一 Endpoint 的 BAR</text>
+<text x="1006.5" y="538.0" font-size="14" text-anchor="middle" fill="#415469" font-weight="400">例如 GPU 映射窗口</text>
+<path d="M 225 517 L 409 517" fill="none" stroke="#1761ab" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#blue)"/>
+<path d="M 647 517 L 873 517" fill="none" stroke="#694892" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#purple)"/>
+<text x="34" y="577" font-size="16" text-anchor="start" fill="#15283a" font-weight="400">ACS、设备映射和主机平台决定能否本地转发。此例的目的地址属于对端设备。</text>
+</g>
+</svg>

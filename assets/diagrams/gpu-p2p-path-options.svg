@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 438" width="1200" height="438" role="img" aria-labelledby="title description">
+<title id="title">GPU P2P 首先由物理拓扑和地址窗口决定</title>
+<desc id="description">正向箭头为写数据路径。第二路只有在端口、路由和映射条件都允许时才能使用。</desc>
+<defs>
+<marker id="blue" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0L10 5L0 10Z" fill="#1761ab"/></marker>
+<marker id="teal" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0L10 5L0 10Z" fill="#08766e"/></marker>
+<marker id="purple" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0L10 5L0 10Z" fill="#694892"/></marker>
+<marker id="rust" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0L10 5L0 10Z" fill="#994a28"/></marker>
+<marker id="grey" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0L10 5L0 10Z" fill="#5e7181"/></marker>
+</defs>
+<g font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif">
+<rect x="1" y="1" width="1198" height="436" rx="18" fill="#f8fbff" stroke="#b1c5d5" stroke-width="1.5"/>
+<text x="30" y="45" font-size="29" text-anchor="start" fill="#15283a" font-weight="700">GPU P2P 首先由物理拓扑和地址窗口决定</text>
+<text x="30" y="76" font-size="17" text-anchor="start" fill="#415469" font-weight="400">正向箭头为写数据路径。第二路只有在端口、路由和映射条件都允许时才能使用。</text>
+<text x="34" y="116" font-size="21" text-anchor="start" fill="#15283a" font-weight="700">A  单 Switch 下的本地 PCIe P2P</text>
+<rect x="34" y="143" width="234" height="65" rx="10" fill="#eaf3ff" stroke="#1761ab" stroke-width="1.5"/>
+<text x="151.0" y="173.5" font-size="18" text-anchor="middle" fill="#15283a" font-weight="700">GPU A</text>
+<text x="151.0" y="196.5" font-size="14" text-anchor="middle" fill="#415469" font-weight="400">复制引擎发出对等写</text>
+<rect x="483" y="143" width="234" height="65" rx="10" fill="#f3edfa" stroke="#694892" stroke-width="1.5"/>
+<text x="600.0" y="173.5" font-size="18" text-anchor="middle" fill="#15283a" font-weight="700">PCIe Switch</text>
+<text x="600.0" y="196.5" font-size="14" text-anchor="middle" fill="#415469" font-weight="400">DSP A → DSP B</text>
+<rect x="932" y="143" width="234" height="65" rx="10" fill="#e6f5f0" stroke="#08766e" stroke-width="1.5"/>
+<text x="1049.0" y="173.5" font-size="18" text-anchor="middle" fill="#15283a" font-weight="700">GPU B</text>
+<text x="1049.0" y="196.5" font-size="14" text-anchor="middle" fill="#415469" font-weight="400">对等地址窗口 → 显存</text>
+<path d="M 268 175 L 483 175" fill="none" stroke="#1761ab" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#blue)"/>
+<path d="M 717 175 L 932 175" fill="none" stroke="#694892" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#purple)"/>
+<text x="375" y="163" font-size="15" text-anchor="middle" fill="#1761ab" font-weight="700">PCIe TLP</text>
+<text x="824" y="163" font-size="15" text-anchor="middle" fill="#1761ab" font-weight="700">转发到对端</text>
+<text x="34" y="233" font-size="16" text-anchor="start" fill="#15283a" font-weight="400">若 ACS 或平台路由要求上行，PCIe 访问可能绕 Host Bridge 或无法直达。</text>
+<text x="34" y="278" font-size="21" text-anchor="start" fill="#15283a" font-weight="700">B  GPU 与 GPU 经 NVLink 互连</text>
+<rect x="34" y="303" width="234" height="65" rx="10" fill="#eaf3ff" stroke="#1761ab" stroke-width="1.5"/>
+<text x="151.0" y="333.5" font-size="18" text-anchor="middle" fill="#15283a" font-weight="700">GPU A</text>
+<text x="151.0" y="356.5" font-size="14" text-anchor="middle" fill="#415469" font-weight="400">GPU 互连端口</text>
+<rect x="932" y="303" width="234" height="65" rx="10" fill="#e6f5f0" stroke="#08766e" stroke-width="1.5"/>
+<text x="1049.0" y="333.5" font-size="18" text-anchor="middle" fill="#15283a" font-weight="700">GPU B</text>
+<text x="1049.0" y="356.5" font-size="14" text-anchor="middle" fill="#415469" font-weight="400">GPU 互连端口与显存</text>
+<path d="M 268 336 L 932 336" fill="none" stroke="#08766e" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#teal)"/>
+<text x="600" y="324" font-size="15" text-anchor="middle" fill="#1761ab" font-weight="700">NVLink，可通过 NVSwitch</text>
+<text x="34" y="404" font-size="16" text-anchor="start" fill="#15283a" font-weight="400">已走 GPU 互连的这一段没有 PCIe UIO 生效点。PCIe 仍可用于系统的其他设备通信。</text>
+</g>
+</svg>

@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 475" width="1200" height="475" role="img" aria-labelledby="title description">
+<title id="title">CXL 直写 HDM-DB 的数据与一致性路径</title>
+<desc id="description">同 Switch 的场景。UIO 数据和写完成走 CXL.io，有冲突时的缓存处理走 CXL.mem。</desc>
+<defs>
+<marker id="blue" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0L10 5L0 10Z" fill="#1761ab"/></marker>
+<marker id="teal" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0L10 5L0 10Z" fill="#08766e"/></marker>
+<marker id="purple" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0L10 5L0 10Z" fill="#694892"/></marker>
+<marker id="rust" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0L10 5L0 10Z" fill="#994a28"/></marker>
+<marker id="grey" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0L10 5L0 10Z" fill="#5e7181"/></marker>
+</defs>
+<g font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif">
+<rect x="1" y="1" width="1198" height="473" rx="18" fill="#f8fbff" stroke="#b1c5d5" stroke-width="1.5"/>
+<text x="30" y="45" font-size="29" text-anchor="start" fill="#15283a" font-weight="700">CXL 直写 HDM-DB 的数据与一致性路径</text>
+<text x="30" y="76" font-size="17" text-anchor="start" fill="#415469" font-weight="400">同 Switch 的场景。UIO 数据和写完成走 CXL.io，有冲突时的缓存处理走 CXL.mem。</text>
+<rect x="32" y="109" width="201" height="64" rx="10" fill="#eaf3ff" stroke="#1761ab" stroke-width="1.5"/>
+<text x="132.5" y="139.0" font-size="18" text-anchor="middle" fill="#15283a" font-weight="700">Requester</text>
+<text x="132.5" y="162.0" font-size="14" text-anchor="middle" fill="#415469" font-weight="400">NIC 或加速器</text>
+<rect x="350" y="109" width="216" height="64" rx="10" fill="#f3edfa" stroke="#694892" stroke-width="1.5"/>
+<text x="458.0" y="139.0" font-size="18" text-anchor="middle" fill="#15283a" font-weight="700">CXL Switch</text>
+<text x="458.0" y="162.0" font-size="14" text-anchor="middle" fill="#415469" font-weight="400">解码并转发 HDM 地址</text>
+<rect x="711" y="109" width="216" height="64" rx="10" fill="#e6f5f0" stroke="#08766e" stroke-width="1.5"/>
+<text x="819.0" y="139.0" font-size="18" text-anchor="middle" fill="#15283a" font-weight="700">Type 3 目标</text>
+<text x="819.0" y="162.0" font-size="14" text-anchor="middle" fill="#415469" font-weight="400">HDM-DB 与一致性状态</text>
+<rect x="968" y="231" width="199" height="63" rx="10" fill="#fff1e6" stroke="#994a28" stroke-width="1.5"/>
+<text x="1067.5" y="260.5" font-size="18" text-anchor="middle" fill="#15283a" font-weight="700">主机缓存域</text>
+<text x="1067.5" y="283.5" font-size="14" text-anchor="middle" fill="#415469" font-weight="400">Home / CPU 缓存</text>
+<path d="M 233 141 L 350 141" fill="none" stroke="#1761ab" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#blue)"/>
+<path d="M 566 141 L 711 141" fill="none" stroke="#1761ab" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#blue)"/>
+<text x="288" y="128" font-size="15" text-anchor="middle" fill="#1761ab" font-weight="700">UIOMWr</text>
+<text x="637" y="128" font-size="15" text-anchor="middle" fill="#1761ab" font-weight="700">下游转发</text>
+<path d="M 819 173 L 819 249 L 968 249" fill="none" stroke="#994a28" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#rust)"/>
+<text x="890" y="238" font-size="15" text-anchor="middle" fill="#994a28" font-weight="700">BI snoop</text>
+<path d="M 968 276 L 853 276 L 853 173" fill="none" stroke="#994a28" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#rust)"/>
+<text x="909" y="266" font-size="15" text-anchor="middle" fill="#994a28" font-weight="700">BI 响应</text>
+<path d="M 770 173 L 770 338 L 458 338 L 458 173" fill="none" stroke="#08766e" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#teal)"/>
+<text x="616" y="326" font-size="15" text-anchor="middle" fill="#08766e" font-weight="700">目标满足写完成条件后回 Cpl</text>
+<path d="M 400 173 L 400 377 L 133 377 L 133 173" fill="none" stroke="#08766e" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#teal)"/>
+<text x="266" y="364" font-size="15" text-anchor="middle" fill="#08766e" font-weight="700">转发 UIOWrCpl</text>
+<text x="34" y="431" font-size="16" text-anchor="start" fill="#15283a" font-weight="400">无缓存冲突时可以省下 BI 分支。存在脏数据时，具体取数、响应和提交顺序由访问类型决定。</text>
+</g>
+</svg>

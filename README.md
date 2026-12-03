@@ -1,0 +1,7 @@
+# PCIe Unordered I/O 技术调研
+
+[在线阅读](https://shengsshengs.github.io/pcie-uio-survey/) · [Markdown 正文](./PCIe-UIO-调研初稿.md) · [证据目录](./evidence/README.md)
+
+Clone 后直接用浏览器打开 index.html。章节目录、正文、示意图和证据目录可离线浏览。同一目录中的 Markdown 便于阅读和引用。
+
+架构示意图保存在 assets/diagrams/。evidence/open/ 收录附原许可的上游文档。第三方报告、标准、演讲和图表通过证据目录的官方入口与页码查阅。模型、实测、专利和架构推断的证据范围在正文中标注。
