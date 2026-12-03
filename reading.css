@@ -44,6 +44,17 @@ h3 { font-size: 1.17rem; margin: 2rem 0 .65rem; }
 h4 { font-size: 1.02rem; margin: 1.5rem 0 .5rem; }
 p, li { margin: .75rem 0; }
 main img { display: block; width: 100%; height: auto; margin: 1.3rem 0; }
+.full-source-page { margin: 1.2rem 0; }
+.full-source-page figcaption { margin-bottom: .35rem; color: var(--muted); font-size: .9rem; }
+.full-source-page img { border: 1px solid var(--border); margin: 0; }
+.original-page { margin: .8rem 0 1rem; padding: .65rem .9rem; border: 1px solid var(--border); border-radius: .35rem; background: var(--panel); }
+.original-heading { margin: 0 0 .4rem; display: flex; gap: .25rem .85rem; align-items: baseline; flex-wrap: wrap; }
+.original-page iframe { width: 100%; height: clamp(25rem, 61vw, 53rem); display: block; border: 1px solid var(--border); margin-top: .6rem; background: white; }
+.original-page button { font: inherit; color: var(--accent); background: var(--paper); border: 1px solid var(--border); border-radius: .3rem; padding: .2rem .55rem; cursor: pointer; }
+.original-page button:focus-visible { outline: 3px solid var(--accent); outline-offset: .15rem; }
+.source-file-hint { margin: .25rem 0 0; color: var(--muted); font-size: .9rem; }
+.original-page .local-pdf { margin-top: .5rem; }
+blockquote { margin-left: 0; padding-left: .85rem; border-left: 3px solid var(--border); color: var(--muted); }
 table { border-collapse: collapse; width: 100%; margin: 1.2rem 0; font-size: .88rem; line-height: 1.55; }
 th, td { padding: .6rem .65rem; vertical-align: top; border: 1px solid var(--border); text-align: left; }
 th { background: var(--shade); }
