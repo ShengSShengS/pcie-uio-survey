@@ -44,8 +44,8 @@
       "mode": "html",
       "title": "PCI Express Base Specification 6.2 官方入口",
       "url": "https://pcisig.com/PCIExpress/Specs/Base/_6.2",
-      "locator": "§2.2.6.2；关联事务 ID",
-      "note": "本地网页是规范入口。正式条款查 PCI-SIG 提供的规范正文。",
+      "locator": "表 2-5、2-44–2-46；§2.2.1.2、§2.2.5.2、§2.2.6.2、§2.2.7.2、§2.2.9.2、§2.3.1.2–3、§2.4、§7.5.3、§7.7.9、§7.9.29",
+      "note": "用于定位请求与完成格式、排序及可见性与配置寄存器。正式条款查 PCI-SIG 提供的规范正文。",
       "refs": "spec-id",
       "archive_status": "external",
       "repo_assets": []
@@ -56,9 +56,9 @@
       "mode": "html",
       "title": "PCI-SIG Base 版本与 ECN 索引",
       "url": "https://pcisig.com/specification-overview/pci-express-base",
-      "locator": "Base 6.x、7.x 与 ECN",
+      "locator": "Base 6.1 发布于 2023-07-24；Base 6.x、7.x 与 ECN",
       "note": "可定位版本、变更稿和测试规范。目录本身不包含全部条款。",
-      "refs": "base-index",
+      "refs": "base-61,base-index",
       "archive_status": "external",
       "repo_assets": []
     },
@@ -673,6 +673,10 @@
     "gen7-webinar": {
       "source_id": "pcisig-gen7-webinar",
       "original_url": "https://pcisig.com/sites/default/files/2026-01/PCI-SIG%20PCIe%207.0%20Webinar_Rev5_FINAL.pdf#page=13"
+    },
+    "base-61": {
+      "source_id": "pcisig-base-index",
+      "original_url": "https://pcisig.com/PCIExpress/Specs/Base/_6.1"
     },
     "base-index": {
       "source_id": "pcisig-base-index",

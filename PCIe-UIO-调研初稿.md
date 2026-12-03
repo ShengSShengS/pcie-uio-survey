@@ -2,19 +2,136 @@
 
 技术调研 · 证据复核 2026-12-04
 
-正文把需要对照的原页放在相应段落，先看原页，再读下面的图、表和箭头。PDF 的文件页码与页面印刷页码不一致时，两种页码都标出。
+## 1. UIO 是什么
 
-## 1. 从一笔数据和一个就绪标志开始
+**PCIe Unordered I/O（UIO）是 PCIe 事务层的一套内存读写协议。** 发起方（Requester）用专门的事务层包（TLP）发出 UIO 读或写，完成方（Completer）返回对应的 Completion。**UIO 写也有事务层完成响应。** 对采用 UIO 的流量，互连可按 UIO 规则重排独立事务。需要先后关系时，发起方利用完成响应，等依赖满足才发下一笔操作。以网卡（NIC）写主存为例，发起方是网卡的 DMA 引擎，完成方是主机侧的 Root Complex（RC）。写对端设备内存时，该设备可以承担完成方角色。 [PCI-SIG UIO ECN][ecn] · [PCI-SIG 讲稿第 16、22、29–30 页][uio-flow]
 
-假设内存里有两个位置，分别叫 **Data** 和 **Flag**。开始时 Data 是旧值，Flag 是 0。生产者先写入新的 Data，再把 Flag 写成 1。消费者反复读 Flag，看到 1 后才读 Data。约定允许消费者暂时看到 Flag 为 0，也允许 Data 提前更新。**一旦消费者按约定看到 Flag 为 1，它就必须能读到这次发布的数据。** 同一约定可以用在网卡和 CPU 之间，也可以用在两个设备之间。 [PCI-SIG 讲解第 9 页][legacy] · [Linux DMA 内存屏障示例][barrier]
+在产品中，**包类型、转发通道和发包许可要一起配置**。包头 Type 标明这笔操作是 UIO 读、写还是完成。TC 选择流量类别，路径上的端口把它映射到已启用的 UIO 虚拟通道（VC）。Requester 还要获准发 UIO，并由设备按目标地址和业务选择实际使用的事务。普通 Memory Write 加上 Relaxed Ordering（RO）仍属于传统事务。 [Base 6.2 表 2-5、§2.5.2、§7.7.9][spec-id] · [Cadence PCIe 6.1 UIO][cadence]
 
-实际搬运经常有好几笔 Data 写，几笔写之间可以互不依赖，Flag 却依赖整批写入。传统 PCIe 的普通内存写发出后没有逐笔的事务层完成响应，互连在适用的排序域内维持发布所需的先后关系。**PCIe Unordered I/O（UIO）** 给这类内存写引入写完成响应，让发起方等相关写完成，再发有依赖的操作。于是彼此独立的写可以各自推进，消费者依然按原来的发布约定读数据。UIO ECN 的受影响文档是 Base 6.0.1，PCI-SIG 的公开说明将 UIO 列为 PCIe 6.1 的特性。 [PCI-SIG 讲解第 15–16、22 页][uio-flow] · [PCI-SIG UIO ECN][ecn]
+| 时间 | 公开记录 |
+|---|---|
+| **2023-04-10，提出规范变更** | PCI-SIG 发布 *Unordered IO (UIO)* ECN，受影响文档是 PCIe Base 6.0.1。 [ECN 官方记录][ecn] |
+| **2023-07-24，进入完整 Base 修订版** | PCIe Base **6.1** 发布，包含 UIO。UIO 是可选的事务层能力。参与路径上的链路须运行在 **Flit Mode**，UIO TLP 没有 Non-Flit Mode 的转换格式。 [Base 6.1 官方发布记录][base-61] · [Cadence 的 6.1 说明][cadence] · [PCI-SIG 讲稿第 29 页][enable] |
+| **后续 Base 与产品部署** | 字段和规则表以 **Base 6.2** 为准。Linux/QEMU 的公开编程示例参考 **Base 6.4**，正文按开发证据标注。面向 6.4 或更新版实现时，应核对目标版原文及采用的 ECN。具名量产产品何时启用、哪条路径有实际 UIO 流量，见 §11 的公开记录。 [Base 6.2][spec-id] · [PCI-SIG Base 版本索引][base-index] · [Linux/UIO 实验说明][uio-illustrated] |
 
-先跟一笔网卡 DMA 在 PCIe 上的来回，再用同一个 Data → Flag 例子理解三类传统排序。之后把场景扩展到两条路径、多个 Socket 和不同的消费者，最后对照 OCP 模型、实际服务器拓扑、专利和 DPDK 实测。PCI-SIG 的 2024 年讲座提供协议与候选拓扑这一条主线。 [PCI-SIG 公开讲座与讲稿][webinar-video]
+## 2. UIO 在线上长什么样
 
-## 2. DMA 路径与流量分类
+### 2.1 两种请求、三种完成
 
-### 2.1 从网卡到内存，以及写给设备的另一个地址范围
+下表的十六进制数是 **Flit Mode 的 8-bit Type 值**。Base Header 的大小按 DW 计，每 DW 为 4 B。P（Posted）、NP（Non-Posted）、Cpl（Completion）是流控信用类别，表示每跳用哪组接收资源。UIOMWr 消耗 P 类信用，同时由完成方返回 UIOWrCpl。 [Base 6.2 表 2-5、§2.2.1.2][spec-id] · [Cadence 事务类型表][cadence]
+
+| TLP | Type | Base Header | 数据区 | 方向与作用 | 信用 |
+|---|---|---|---|---|---|
+| **UIOMRd** | `0x22` | 4 DW / 16 B | 无 | Requester → Completer。指定 64-bit 地址格式及要读取的范围 | NP |
+| **UIOMWr** | `0x61` | 4 DW / 16 B | 有 | Requester → Completer。指定 64-bit 地址格式并带写入数据，随后要得到写完成 | P |
+| **UIORdCplD** | `0x48` | 3 DW / 12 B | 有 | Completer → Requester。返回成功读到的一段数据和段起始地址低位 | Cpl |
+| **UIORdCpl** | `0x0D` | 3 DW / 12 B | 无 | Completer → Requester。返回未成功读出的范围所对应的状态和 DW 数量 | Cpl |
+| **UIOWrCpl** | `0x0C` | 3 DW / 12 B | 无 | Completer → Requester。按事务标识报告被完成计账的写 DW 数量和状态 | Cpl |
+
+### 2.2 TLP 与 256 B Flit 的关系
+
+| 层次 | 组成 |
+|---|---|
+| **一枚 TLP** | Base Header 后可跟 OHC（Orthogonal Header Content），再跟适用的 payload，最后是 TS 指示的可选 Trailer。Base 6.2 的 Flit TLP 通用语法还容许规范定义的本地前缀。这里的 16 B / 12 B 只数 Base Header。 |
+| **一枚链路 Flit** | PCIe 公布的 256 B 布局是 **236 B TLP 区域 + 6 B DLP + 8 B CRC + 6 B FEC**。TLP 区可容纳多个 TLP，也可承接跨 Flit 的 TLP；每条链路独立封装与校验。 |
+| **一次地址访问** | 256 B 请求边界用于决定一个 UIO 请求可覆盖哪些内存地址。它与 256 B Flit 的传输边界各自独立。带扩展头的 256 B 写可以跨 Flit 传送，同时满足地址不跨界。 |
+
+例如一笔 64 B 的 UIOMWr，单数 Base Header 与 payload 是 **16 + 64 = 80 B**；如需一个 OHC-A1，再加 **4 B**。实际链路开销还取决于打包、Trailer 和其它同时传送的 TLP。链路层 ACK 确认相邻一跳的传输，UIOWrCpl 回报目的方的事务结果。 [Base 6.2 §2.2.1.2、图 2-7][spec-id] · [PCI-SIG 7.0 讲解第 13 页][gen7-webinar] · [PCI-SIG UIO 讲解第 24 页][request-boundary]
+
+### 2.3 请求头、地址、长度与 Byte Enable
+
+下表以 Base 6.2 的 **Mem64 Flit Header Base** 为准，字节偏移从 Base Header 的第一个字节起算。 [Base 6.2 图 2-45、§2.2.5.2、§2.2.7.2][spec-id]
+
+| 位置 | 字段 | 读法 |
+|---|---|---|
+| Byte 0；Byte 1[7:5]；Byte 1[4:0] | Type（8 bit）、TC（3 bit）、OHC（5 bit） | Type 选包格式，TC 随事务贯穿路径，OHC 标示后接的扩展头组合。 |
+| Byte 2[7:5]；Byte 2[4:2]；Byte 2[1:0] 与 Byte 3 | TS（3 bit）、Attr（3 bit）、Length（10 bit） | TS 指示 Trailer。UIO 请求的 Attr[2:1]（IDO、RO）保留；Attr[0] 为 No Snoop。Length 表示读引用或写携带的 DW 数。表 2-4 的全零编码表示 1024 DW，实际长度还受边界和上限约束。 |
+| Byte 4–5；Byte 6[5:0] 与 Byte 7 | Requester ID（16 bit）、Tag（14 bit） | 常规 RID 标识 Bus / Device / Function，使用 ARI 时按 ARI 编码。TC、RID、Tag 加上读或写的完成命名空间确定匹配关系。Byte 6[7] 为 EP，Byte 6[6] 保留。 |
+| Byte 8–11；Byte 12–15 | Address[63:32]；Address[31:2] 与 AT[1:0] | 地址字段给出 DW 对齐的起点，Byte 15[1:0] 是 AT（Address Type）。AT=`01b` 对 UIO 请求保留。AT 及可访问地址还须服从所用地址翻译机制，例如 CXL P2P 到 HDM 的 translated-address 条件。 |
+| 可选 **OHC-A1**，1 DW | First / Last DW Byte Enable（各 4 bit，在 OHC-A1 Byte 3 的低 / 高四位） | 一位对应首或末 DW 的一个字节。缺省 First BE 为 `1111b`，对长度至少 2 DW 的请求缺省 Last BE 也为 `1111b`。需要非缺省掩码时携带 OHC-A1；单 DW 的 Last BE 按单 DW 规则处理。OHC-A1 也可携带 20-bit PASID 等适用字段。 |
+
+**三个限制在切包时同时检查。** 一般内存请求不得跨自然对齐的 **4 KiB** 边界。UIO 的 **256 B** 地址边界默认生效，只有路径和目标允许时才通过 DevCtl3 控制放宽。读请求长度和带数据的 TLP 分别还要符合适用的 **MRRS**（Max Read Request Size）、**MPS**（Max Payload Size）等限制。以偏移 224 B 开始的 64 B 写为例，默认要按边界拆为 32 B + 32 B，再分别检查各自的目标和完成。 [Base 6.2 §2.2.7、§7.7.9.3][spec-id] · [PCI-SIG 第 24 页][request-boundary] · [CXL 4.0 §9.16][cxl]
+
+### 2.4 完成头、状态与覆盖量
+
+| 范围 | 字段和解码依据 |
+|---|---|
+| **三种完成共有，3 DW** | Byte 0–3 的 Type、TC、OHC、TS、Attr、Length 位置与请求的公共字段相同。Byte 4–5 是 **Completer ID**（16 bit），Byte 6[5:0] 与 Byte 7 回送 14-bit Tag，Byte 8–9 的 Destination BDF / BF 用于返回 Requester。Requester 按 **完成类别 + TC + 原 RID + Tag** 找到记录。完成的 Attr 保留。 |
+| **UIORdCplD** | 有 payload。Lower Address[11:7] 在 Byte 11[4:0]，LA[6] 在 Byte 6[6]，LA[5:2] 在 Byte 10[7:4]，合起来定位本段数据在该 4 KiB 地址区间内的 DW 起点。分段可以乱序返回，Requester 按段地址放数据，按 Length 计账。EP（Byte 6[7]）另按数据 Poison 规则处理。 |
+| **UIOWrCpl、UIORdCpl** | 无 payload。适用的 Lower Address 位保留，因而一枚写完成不提供该段写的起始地址。**Length[9:0] 表示该完成覆盖的 DW 数**，包含计账的失败部分，并且不按 Byte Enable 减少。协议未给 UIO Completion 使用传统 Byte Count 字段。 |
+| **可选 OHC-A5，1 DW** | Cpl Status 在该 OHC 的 Byte 3[2:0]，包含 `000b` SC（成功）、`001b` UR（不支持请求）、`010b` RRS（请求重试状态）、`100b` CA（Completer Abort）。不成功的完成和部分 Segment 路由场景须携带 OHC-A5。无 OHC-A5 时状态隐含 SC。Segment 字段及 DSV 用于适用的分层路由，UIO 的 LA[1:0] 保留。 |
+
+**完成数量和成功结果分别核对。** 一组只有收到全部应返回的 DW 才结清，且只有所有相关完成都为 SC 才能用于成功发布。Base 6.2 §2.2.9.2 还定义了合并状态的优先级，依次是 **UR（包含收到保留状态时的处理）→ CA → RRS → SC**。读完成可以按 RCB（Read Completion Boundary）和适用的 MPS 分段，成功段带数据，失败段用 UIORdCpl 报状态。写完成可在自然对齐的 **64 B WCB**（Write Completion Boundary）处拆分，Completer 可在 Length 可表达的范围内合并同一事务标识的写完成。Switch 转发 UIO 完成时不得合并。即使两组使用同样的 TC、RID 和 Tag，读和写也由完成类型区分，彼此独立计账。 [Base 6.2 §2.2.6.2、§2.2.9.2、§2.3.1.2–3，图 2-11、2-83、2-84][spec-id]
+
+## 3. 产品怎样配置和使用 UIO
+
+### 3.1 从发现能力到设备发包
+
+以 **NIC DMA 到主存**为例。NIC 是 Requester，主机侧处理该地址的 RC 提供 Completer，途中可能有一台 Switch。目标换成另一设备时，Completer 及实际转发路径也要重新核对。固件与 OS 谁负责配通道由平台交接决定，驱动与设备选择哪些 DMA 真正使用 UIO 则要看该设备的编程接口。
+
+1. **发现角色和路径。** 固件或 OS 枚举 NIC、Root Port 和 Switch，按实际地址路由确认中间端口和目标。读 Device 3 Extended Capability（ID `0x002F`）的 DevCap3（`+0x04`）。bit 11 声明 UIO Requester 能力，可支持读和/或写；bit 10 声明 UIO 读写 Completer 能力；bit 1 表示 14-bit Tag Completer 能力。功能能发哪种业务事务还需查设备资料。
+2. **确认链路模式。** 从源到目标逐跳检查已训练为 Flit Mode，并检查用于返回完成的路径。链路支持 Flit 与当前在 Flit 是两件事。Base 6.2 的 Link Status 2 bit 10 是 Flit Mode Status，应结合链路状态和端口类型解释。Non-Flit 段无法接续 UIO。
+3. **配置经过的实际端口和链路两端。** 端点端口、所经 Switch 上／下行端口和适用的 Root Port 都要有相应承载能力。按 §3.2 核对 SVC 归属、选定协议、TC→VC 映射和完成协商。若 Fabric Manager 已预配共享 Switch 链路，主机应保持既有分配并使本地 Root Port 匹配。CXL HDM 还要另外配置该地址范围及 decoder，见 §9.2。
+4. **允许 Requester 发包，驱动选中流量。** 路径准备好后，配置所有者才开放发包。DevCtl3（`+0x08`）的 bit 7 为 UIO Mem RdWr Requester Enable，缺省为 0；发起功能还要有 Command 寄存器的 Bus Master Enable。DevCtl3 bit 8 是独立的 256 B 边界放宽，缺省为 0。此后设备根据其定义的 DMA 队列、描述符、地址范围或其它策略选择 UIO、选 TC、分配 Tag；Completer 按收到的事务类型回包。没有一项统一的设备接口把所有 DMA 自动改为 UIO。
+5. **验证三层证据。** 配置空间的 Supported 位表明能力存在；Enable、VC 状态以及 IOMMU/目标配置表明选定路径具备使用条件；TLP trace 中的 **UIOMWr / UIOWrCpl** 或 **UIOMRd / UIORdCplD** 及其 TC、RID、Tag 才表明这条业务流确实使用了 UIO。核对失败状态、Completion Timeout、复位后的撤销/恢复与传统流量回退。
+
+[Base 6.2 §7.5.3、§7.7.9、§7.9.29][spec-id] · [PCI-SIG 讲稿第 28–30 页][enable] · [Linux 实验实现 §5、§17–20][uio-illustrated]
+
+![逐跳核对 Flit Mode、SVC 和 TC 到 VC 映射，再核对地址范围和实际 UIO TLP](./assets/diagrams/enable-path.svg)
+
+### 3.2 VC3 的必备能力与实际承载
+
+**支持 UIO 的 SVC 端口需要提供 VC3 的 UIO 能力，TC3 → VC3 是标准默认分配。具体一笔事务可以使用路径上另一个合规且已启用的 UIO VC，例如两端都支持的可选 VC4。** TLP 带的是 **TC**，端口根据其映射选用 **VC**。Base 6.2 表 2-46 给出默认分配，§7.9.29.6–8 还规定资源能力、实际选用的协议、映射和启用状态。 [Base 6.2 表 2-46、§7.9.29.6–8][spec-id] · [Cadence SVC][svc]
+
+| 资源 | 标准默认分配 | 上线时的核对项 |
+|---|---|---|
+| **VC0** | TC0 → VC0，硬件建立默认通道 | 保留给传统事务。不同于非零 VC，SVC 的 VC0 Enable 取决于当前由 SVC 还是 VC/MFVC 管理。 |
+| **VC3** | TC3 → VC3，支持 UIO 时要求提供相应资源 | 按 Base 6.2，资源声明支持 UIO，端口选中 `0010b`（UIO 协议）并启用后才能承载 UIO。 |
+| **VC4** | TC4 → VC4，UIO 的可选第二资源 | 两端与实际路径均须支持并配置 UIO。资源能力可声明可选两类协议，运行时一个 VC 只选择一种。 |
+| **其余编号** | 表 2-46 的这些默认用途是保留项 | 系统配置由资源实际声明、路由和规范约束决定。实现不得把保留编码当成通用 UIO 扩展。 |
+
+**寄存器和顺序。** SVC Extended Capability ID 是 `0x0035`。以 Base 6.2 §7.9.29 为准，若端口同时有 VC/MFVC，Port Status（`+0x10`）bit 0 **Use VC/MFVC** 默认置位，RW1C 切到 SVC 后直到 Conventional Reset 保持清零。只做发现时读取，切换前要处理原有流量。每组资源用 Resource Capability（`+0x14 + n×0x0C`）的 [14:12] 确认识别到的 VC ID，用 [11:8] 查支持协议；Base 6.2 允许具备 UIO 的 VC3/VC4 声明 `0010b` 或 `0011b`。Resource Control（`+0x18 + n×0x0C`）的 [7:0] 是 TC 位图，[11:8] 是协议选择，bit 31 是 VC Enable。**非零 VC 的 Enable 复位为 0，协议选择默认值由实现决定**；默认 TC 映射并不完成启用。置位两端相应资源的 Enable 后，在链路活动时查两端 Resource Status（`+0x1C + n×0x0C`）bit 1 **VC Negotiation Pending** 均清零，再用通道。Port Control（`+0x0C`）bit 0 **VC Enablement Completed** 是可选的软件声明。改映射或关通道前须先让相关流量退出。 [Base 6.2 §7.9.29.4–8][spec-id] · [Cadence SVC][svc]
+
+**公开实现例。** Linux/QEMU 开发分支的说明以 Base 6.4 为参照。其 Linux 路由流程先验证目标和各跳，再配置目标 VC、需要的 HDM 门控与链路 VC，最后开放 Requester。它使用 TC3/VC3，撤销时先停止源端发包并回收路径配置。固件或 Fabric Manager 管理的路径可以走校验而非重复配置。这是可审查的实现选择，QEMU 实验验证覆盖发现和配置路径，线上包、完成与真实吞吐仍需硬件确认。 [Linux 实验实现 §17–20][uio-illustrated] · [QEMU 开发投稿][qemu] · [测试范围][tests]
+
+## 4. 排序、完成与可配置边界
+
+### 4.1 两笔写怎么等齐再发布
+
+设同一 NIC 功能以 **TC3、同一 RID、Tag 7** 向同一个支持 UIO 的主存目标写两块独立数据，No Snoop 取值相同。A 在 `0x1000` 写 **128 B（32 DW）**，B 在 `0x1100` 写 **64 B（16 DW）**，默认 256 B 地址边界均满足，首末 DW 全使能。每笔 UIOMWr 都带数据。设备把 `预计 48 DW，已结清 0 DW` 和待发通知绑定到这组事务，开始等待该组结清时停止用这个标识追加写。 [Base 6.2 §2.2.7.2、§2.2.9.2、§2.3.1.3][spec-id]
+
+| 收到的事件 | 在途账目 | 通知动作 |
+|---|---|---|
+| UIOWrCpl，`Length=0x20`，SC | 32 / 48 DW。它可以代表 A 全部，也可以代表 A 的一段加 B，单凭该包无法区分 | 继续等 |
+| UIOWrCpl，`Length=0x10`，SC | 48 / 48 DW，全部成功 | 发 Flag 或适用的 MSI-X。若后续操作依赖一笔 UIO Flag 自身到达，还要等待这笔 Flag 的写完成 |
+| 第二个完成改为 CA | 仍是 48 / 48 DW 结清，整组状态失败 | 走错误处理。前一部分数据可能已更新；超时会让账目保持未结清 |
+
+如果 A、B 分别驱动独立通知，就给它们各自的标识或使用能明确隔离依赖的机制。读请求在各自的 UIO 读命名空间中必须有独立的在途事务标识。下面的图画的是**不同 Tag** 的情况，B 完成后可以单独核销 B，覆盖 A+B 的通知仍等两笔都成功。 [Base 6.2 §2.2.6.2、§2.2.9.2][spec-id] · [PCI-SIG 第 22 页][source-order]
+
+![两笔 UIO 写分别取得完成后，同一批的通知才从 Requester 发出](./assets/diagrams/requester-completion.svg)
+
+### 4.2 完成、可见性和混用
+
+- **顺序来自真实的业务依赖。** 若 B 读 A 写出的数据、B 必须覆盖 A，或 B 是宣布 A 可读的 Flag，Requester 必须先等 A 所需的完成。独立事务可以重排。UIO Completion 必须有越过前序请求的前进能力，具体端口及接收依赖按 Base 6.2 表 2-44/45 约束。信用、拥塞、目的端处理和反向带宽仍会影响返回时间。 [Base 6.2 §2.4.2、表 2-44/45][spec-id] · [PCI-SIG 第 16、22 页][uio-flow]
+- **写入以自然对齐的 64 B 块为可见性单位。** 每块中被同一笔 UIO 写更新的字节作为一个更新被观察，不同块可以先后可见。Completer 发出覆盖该块的成功写完成后，随后收到的相关 UIO 请求须看到该块已更新。Base 6.2 对采用受限编程模型的 BAR 资源也规定了终止超出其较小更新粒度请求的例外。CPU/GPU 的后续读取仍要满足相应运行时或驱动同步，持久化由持久性契约决定。 [Base 6.2 §2.4.3.2、§2.4.4.2][spec-id] · [Linux DMA 屏障][barrier] · [GPU 可见性要求][gpu-order]
+- **混用用显式同步跨域。** 当 UIO 数据写先于传统 Flag/MSI-X，由 Requester 等齐相关的成功完成再发通知。反向若传统 Posted Write 先于 UIO，先使用平台或设备保证能覆盖该传统写的同步，随后才发 UIO。UIO Completion 只核销所属 UIO 事务；CPU 的 DMA 读屏障约束消费者观察顺序。在适用的传统排序域，设备文档可能提供指定读回的 flush 约定。跨 TC、地址或路径时要核对该约定覆盖到哪里。 [Base 6.2 §2.2.5、§2.4、§2.5][spec-id] · [Linux DMA 屏障][barrier] · [Linux MSI/MSI-X][msi]
+
+### 4.3 固定规则、允许配置、实现选择与版本扩展
+
+| 性质 | 谁能改什么 |
+|---|---|
+| **协议固定** | TLP Type、头部字段、事务标识、成功与失败的计账、端到端 Flit、UIO VC 隔离、适用的对齐/边界与前向进展。接收者按这些规则互操作。 |
+| **规范定义的配置** | 软件选择允许的 TC→VC 映射及协议，双方启用并协商；在符合要求的地址路径上授予 Requester 发包许可，可按规定解除 256 B 边界限制。4 KiB、目标解码、Payload 大小等各自的限制继续适用。 |
+| **实现选择** | 设备选择哪些业务发 UIOMRd/UIOMWr、如何分配 Tag 与记录依赖。Completer 在规范约束内决定何时拆分或机会性合并写完成；系统选择可用的拓扑和调度。私有描述符、路由策略和完成队列属于实现。 |
+| **规范定义的扩展** | 例如 OHC 的 PASID/Segment 表达、CXL 使用的 CDL 与 HDM 管理、特定版本 ECN 的 IDE 规则，须按各自适用条件选用。保留字段和厂商自定义能力没有跨厂商的默认语义。普通 AtomicOps 和 DMWr 有各自的事务语义。 |
+
+[Base 6.2 §2.2、§2.4、§2.5、§7.7.9、§7.9.29][spec-id] · [PCI-SIG 讲稿第 28–33 页][system-limits] · [CXL 4.0 §9.16][cxl] · [PCI-SIG IDE ECN][ide-ecn]
+
+## 5. 从 DMA 路径到传统顺序
+
+以下从 PCI-SIG 公开讲解的原页出发，先说明传统 PCIe 为什么在路径上维持生产者与消费者的顺序，再看 UIO 如何改变路径上的等待和资源占用。 [PCI-SIG 公开讲座与讲稿][webinar-video]
+
+### 5.1 从网卡到内存，以及写给设备的另一个地址范围
 
 网卡是 PCIe **端点（Endpoint）**。它可以通过 **DMA（直接内存访问）**向分配好的缓冲区发出写入，CPU 核无须逐字节搬运。写请求以 **TLP（事务层包）**的形式经过 PCIe 链路，到达主机侧的 **Root Complex（RC）**。RC 把请求接入主机内部互连，平台再根据地址和一致性策略处理，数据可能先进入缓存，也可能经内存控制器到达 DRAM。 [PCI-SIG 讲解第 5–9 页][basics] · [Intel DDIO 说明][ddio]
 
@@ -34,7 +151,7 @@ PCIe 为主机和网卡、GPU、SSD 等设备提供高速串行互连。服务�
 
 **目标是设备时**，地址可能命中其 **BAR** 所映射的窗口。这类 **MMIO（内存映射 I/O）** 地址可以对应设备寄存器或设备暴露的内存，读取和写入会访问设备。Root Port 是主机与 PCIe 层级相连的端口，Switch 将链路分到多个设备，也可能在支持的拓扑和策略下把一笔 P2P 事务直接转给对端。正因为 Data 和 Flag 可以位于不同的地址空间，下节要分开看“Flag 在主存”和“Flag 在设备里”两类发布。 [PCI-SIG 讲解第 5、9、11–13 页][legacy] · [Linux PCI P2PDMA 的设备地址与路径][linux-p2pdma]
 
-### 2.2 一次读写涉及事务、链路可靠传输和流控
+### 5.2 一次读写涉及事务、链路可靠传输和流控
 
 ##### PCI-SIG 第 7 页 · 从层级图找到 UIO 的位置
 
@@ -52,7 +169,7 @@ PCIe 为主机和网卡、GPU、SSD 等设备提供高速串行互连。服务�
 
 **TC（Traffic Class）** 是 TLP 中的流量类别。**VC（Virtual Channel）** 是同一物理链路上的逻辑通道，TC 到 VC 的映射决定事务使用哪组队列和信用。可以类比为同一条链路上分开排队的两类流量。即使它们用不同 VC，转发后仍可能争用同一个 Home Agent 或内存控制器。 [PCI-SIG 讲解第 7–10 页][traffic] · [Cadence SVC 说明][svc]
 
-### 2.3 链路速率和在途并发
+### 5.3 链路速率和在途并发
 
 ##### PCI-SIG 第 6 页 · 速率表的三列各表示什么
 
@@ -60,11 +177,11 @@ PCIe 为主机和网卡、GPU、SSD 等设备提供高速串行互连。服务�
 
 先看右表的速率、x16 单向带宽、年份三列。速率是单 Lane 指标，x16 列是整组链路的单向指标。左侧把代际兼容与网络、GPU、CXL 对带宽的需求放在一起。最后一行标注的是 2024 年讲座当时的 PCIe 7.0 工作状态，核对正式发布版本可回看 PCI-SIG Base 索引。[讲稿][webinar-motivation] · [Base 索引][base-index]
 
-PCI-SIG 第 6 页先区分链路宽度和信号速率。x16 表示 16 条 Lane。PCIe 5.0 和 6.0 的标称信号速率分别是 32 和 64 GT/s。应用吞吐还要扣除协议开销，并受目标服务率、队列深度和完成返回限制。相同的等待时间放在更快的链路上，会消耗更多本可发送数据的时隙。高速网卡、GPU 和 CXL 设备因此既关心链路跑多快，也关心能否让足够多的独立操作同时在途，或是否有多个可用的链路。代际兼容允许共同能力范围内的传统通信，路径是否能用 UIO 仍须按 §6 查端到端支持。 [PCI-SIG UIO 讲解第 6、15、21 页][webinar-motivation] · [PCIe 7.0 讲座的代际与 Flit 说明][gen7-webinar]
+PCI-SIG 第 6 页先区分链路宽度和信号速率。x16 表示 16 条 Lane。PCIe 5.0 和 6.0 的标称信号速率分别是 32 和 64 GT/s。应用吞吐还要扣除协议开销，并受目标服务率、队列深度和完成返回限制。相同的等待时间放在更快的链路上，会消耗更多本可发送数据的时隙。高速网卡、GPU 和 CXL 设备因此既关心链路跑多快，也关心能否让足够多的独立操作同时在途，或是否有多个可用的链路。代际兼容允许共同能力范围内的传统通信，路径是否能用 UIO 仍须按 §3 查端到端支持。 [PCI-SIG UIO 讲解第 6、15、21 页][webinar-motivation] · [PCIe 7.0 讲座的代际与 Flit 说明][gen7-webinar]
 
-## 3. 传统 PCIe 的 Data → Flag 顺序
+### 5.4 读懂排序表
 
-### 3.1 读懂排序表
+假设内存里有两个位置，分别叫 **Data** 和 **Flag**。开始时 Data 是旧值，Flag 是 0。生产者先写入新的 Data，再把 Flag 写成 1。消费者反复读 Flag，看到 1 后才读 Data。约定允许消费者暂时看到 Flag 为 0，也允许 Data 提前更新。**一旦消费者按约定看到 Flag 为 1，它就必须能读到这次发布的数据。** 同一约定可以用在网卡和 CPU 之间，也可以用在两个设备之间。 [PCI-SIG 讲解第 9 页][legacy] · [Linux DMA 内存屏障示例][barrier]
 
 ##### PCI-SIG 第 9 页 · 两个小表定义要保护的结果
 
@@ -72,7 +189,7 @@ PCI-SIG 第 6 页先区分链路宽度和信号速率。x16 表示 16 条 Lane�
 
 左边先讲 CPU 和设备如何访问不同存储，再把 P、NP、Completion 引进来。右上黄色例子是单向发布，B 先读取 Flag 再消费 A 的 Data。最重要的是底下列出的结果组合，旧 Flag 时 Data 可以先变新；看到新 Flag 却读到旧 Data 才会破坏约定。右下绿色例子是双向，X 和 Y 各自先写后读，后文会解释为什么讲座给定的有序场景排除了双方都读到旧值。[讲稿][legacy]
 
-§1 的例子先只考虑一个生产设备和一个 CPU。Data 和 Flag 都由设备 DMA 写入主存，CPU 按驱动约定轮询。传统 PCIe 需要限制 Flag 对前序 Data 写的越过。这里说的**排序域**，指适用的事务类别、属性、TC 和转发路径共同界定的一组顺序保证。CPU 看到标志后仍要执行驱动要求的同步，例如在适用的共享 DMA 描述符路径上使用 DMA 读屏障。 [PCI-SIG 讲解第 9–11 页][legacy] · [Linux DMA 内存屏障示例][barrier]
+本节开头 的例子先只考虑一个生产设备和一个 CPU。Data 和 Flag 都由设备 DMA 写入主存，CPU 按驱动约定轮询。传统 PCIe 需要限制 Flag 对前序 Data 写的越过。这里说的**排序域**，指适用的事务类别、属性、TC 和转发路径共同界定的一组顺序保证。CPU 看到标志后仍要执行驱动要求的同步，例如在适用的共享 DMA 描述符路径上使用 DMA 读屏障。 [PCI-SIG 讲解第 9–11 页][legacy] · [Linux DMA 内存屏障示例][barrier]
 
 ##### PCI-SIG 第 10 页 · 对着原表找 A1a 和 C2
 
@@ -88,7 +205,7 @@ PCI-SIG 第 6 页先区分链路宽度和信号速率。x16 表示 16 条 Lane�
 
 原图为内存访问的简化表。具体 TLP 和属性组合以所用 PCIe Base Spec 修订版的排序规则为准。 [PCI-SIG 讲解第 10 页][ordering] · [PCIe Base 6.2 官方入口][spec-id]
 
-### 3.2 同一发布约定的三种事务顺序
+### 5.5 同一发布约定的三种事务顺序
 
 讲座第 11–13 页只改动数据、标志与消费者的放置，就得到了三种不同的后到事务。表里的“推进”指相关前序写必须按规则先推进到允许的位置，保护的是消费者看到的结果。 [PCI-SIG 第 11–13 页的三个例子][producer-cases]
 
@@ -118,7 +235,7 @@ PCI-SIG 第 6 页先区分链路宽度和信号速率。x16 表示 16 条 Lane�
 
 第 9 页还有一个双向同步例子。设备 X 先写 A 再读 B，设备 Y 先写 B 再读 A。在讲座给定的传统有序路径上，如果两边都读到对方的旧值，就要求 X 先于 Y 的写完成读，同时又要求 Y 先于 X 的写完成读，与两边各自的先写后读约束形成环。因此两边同时读到旧值在该例中被排除。这个例子说明写与读的相对顺序同样能承载同步，适用范围取决于上面的排序域和各自的同步约定。 [PCI-SIG 第 9 页设备同步例][legacy]
 
-### 3.3 从同一条路径到队头阻塞
+### 5.6 从同一条路径到队头阻塞
 
 ##### PCI-SIG 第 15 页 · 传统规则的规模化限制
 
@@ -138,43 +255,9 @@ PCI-SIG 第 6 页先区分链路宽度和信号速率。x16 表示 16 条 Lane�
 
 RO 和 IDO 会改变适用的排序约束，多 VC 则改变流量使用的链路资源。PCI-SIG 讲座第 15 页强调，适用范围和部署情况会限制这些手段的效果。这是演讲对问题的描述。服务器已有的具体调优仍要按实际 RID、TC、属性与调度去查，§8.2 会回到同一个快慢流例子。 [PCI-SIG 讲解第 15 页][webinar-motivation] · [Synopsys 的 RO/IDO 调优说明][synopsys] · [Cadence SVC 说明][svc]
 
-## 4. UIO 的源端依赖控制
+## 6. PCI-SIG 原页带读：事务、源端与启用
 
-##### PCI-SIG 第 22 页 · DMA 知道哪一笔是 Flag
-
-[原件｜PCI-SIG UIO 讲座 · PDF 第 22 页](https://pcisig.com/sites/default/files/2026-01/PCI-SIG%20Unordered%20IO%20Webinar_Rev4_FINAL.pdf#page=22) · [在网页版对照阅读](https://shengsshengs.github.io/pcie-uio-survey/#original-pcisig-22)
-
-上半部分把一批 payload 写和它的通知分开。标题所说的 DMA 容易，是因为描述符或引擎本来就知道通知归哪个批次。下半部分把问题换成通用 load/store 和 GPU fence：互连只见 TLP，通常无法从地址推导应用依赖；编程模型因此需要给出同步约定和作用范围。[讲稿][source-order]
-
-把 §1 的单笔 Data 拆成 A 和 B。网卡是 **Requester（发起方）**，接受写并返回结果的一端是 **Completer（完成方）**。A、B 写不同的缓冲区，先写好哪一份都可以。Flag 代表整批就绪，两份都需要完成。DMA 引擎知道这个依赖，可以让 A、B 同时发出，甚至走各自合法的路径。收到 B 的完成时只能发布只依赖 B 的工作；这次整批 Flag 还要等 A。这样既给了数据重排的自由，又保留了消费者原来的读取约定。 [PCI-SIG 讲解第 16、22 页][uio-flow] · [DMA 编程模型][source-order]
-
-1. **建立依赖记录并发包。** DMA 引擎记录该批的待完成写入、覆盖范围和要发布的通知，然后发出 A、B。图 2 采用相同 TC、相同 Requester ID（RID）、不同 Tag，A、B 各占独立的完成记录。若两路的 TC 不同，完成记录也必须按各自的事务标识关联，再由内部的批次状态汇总。
-2. **按成功覆盖推进。** B 的完成返回得早，就先累计 B 的成功覆盖量，A 仍保持待完成。若一笔写的完成按规范分段返回，要等该笔返回完整成功覆盖后再结清。另一个独立批次若已经收齐，可以先进入它自己的发布步骤，具体还受队列的通知契约约束。
-3. **结清后再发通知。** A、B 的全部必要覆盖都成功后，Requester 才发 Flag。若 Flag 本身用 UIOMWr，只有后续操作也依赖 Flag 已经到达，才需要为那条后续依赖等待 Flag 自己的完成。若有失败完成、异常或超时，成功通知应保持关闭，由设备的错误与恢复路径处置。此时部分数据可能已可见，恢复需要遵守该工作负载的覆盖、重试和缓冲区复用规则。
-
-![图 2：A、B 使用不同 Tag，B 先完成，直到两笔写成功覆盖后才从 Requester 发出 Flag 或 MSI-X](./assets/diagrams/requester-completion.svg)
-
-**共用事务标识的情形。** Base 6.2 允许同一事务标识内存在多笔合规的 UIO 写入。此时 Requester 应按目标修订版的写完成拆分、合并和计数规则核销已发出的工作量，共享标识本身无法区分 A 与 B。例如同一个 TC、RID 和 Tag 下发出两笔对齐的完整写，A 写 128 B，B 写 64 B，总计 48 DW（每 DW 为 4 B）。先收到一笔计入 16 DW 的成功完成时，尚不能断定是 B 完成，还是 A 的一部分完成。该组累积到完整的 48 DW 成功覆盖、且无异常时，才满足整组 Flag 的发布条件。若 A 与 B 分别驱动两个通知，需要足以区分依赖的标识或其他由架构保证的隔离。若写入有真正的 WAW 依赖，例如同一位置必须由 B 覆盖 A，应在源端建立相应串行关系。 [PCIe Base 6.2 §2.2.6.2、§2.2.9.2][spec-id] · [Linux UIO 实验分支的完成计数示例，基于 Base 6.4][uio-illustrated] · [PCI-SIG DMA 与源端排序，第 22 页][source-order]
-
-**DMA 与可编程访问的区别。** 固定功能 DMA 通常拿到的是一条描述符，方向、缓冲区和最后的通知可以一起交给引擎。可编程的 CPU/GPU load/store 则可能来自多个线程，硬件难以仅凭地址和写入大小判断哪一笔是发布，或者哪几笔共享依赖。GPU 的 fence 可以提供显式同步点，但 fence 的作用范围还要和队列、路径和消费方对齐。过宽的 fence 会把无关流量也纳入等待，过窄的 fence 会漏掉真实依赖。PCI-SIG 提到部分程序依赖较强的 Store 顺序，也提到 C++ 有表达同步的工具。是否能把上层语义落实到 UIO、参加等待的线程与地址范围，都需要设备、驱动或运行时提供相应契约。 [PCI-SIG 讲解第 22、28 页][source-order] · [GPUDirect RDMA 可见性与 CUDA 同步示例][gpu-order]
-
-**轮询和中断各自的发布点。** CPU 轮询 Flag 时，仍按驱动和平台约定读取后续数据，例如使用适用的 DMA 读屏障。若改用 MSI-X，控制器在源端等齐所依赖的 UIO 写入，再发 MSI-X 写。若中间还用 UIO 写了一笔 CQE，且中断依赖该 CQE 就绪，CQE 的成功完成也必须计入通知条件。传统 MSI/MSI-X 本来就依赖适用的 PCIe 排序规则先交付数据写入。UIO 方案增加的是设备侧可直接观察的完成与跨独立路径显式发布的手段，同时让一次完成返回进入通知路径。 [Linux DMA 内存屏障示例][barrier] · [Linux MSI/MSI-X 驱动指南][msi] · [SanDisk 专利中的 CQE 与中断序列][sandisk] · [PCI-SIG Flag 延迟，第 31 页][tradeoff]
-
-**UIO 与 Legacy 混用时的同步。** 即使两类事务由同一功能发出，依赖双方也可能分别走 UIO VC 和传统 VC。较早进入发送队列不保证较早对消费者可见。**UIO → Legacy** 可以由 Requester 等齐所依赖的 UIO 写完成，再发 Legacy Flag 或 MSI-X。**Legacy → UIO** 若依赖在先的 Posted Write，Requester 需要通过设备或平台文档明确保证覆盖这些写入的同步机制，再发后续 UIO 事务。后续 UIO Completion 仅覆盖它关联的 UIO 事务，CPU 的 DMA 读屏障作用在消费者端。独立流允许混用，真依赖需要逐段核对发起方、地址范围、排序域和发布事件。这是依据公开排序机制做的实现分析。所查讲稿没有给出一个可以跨设备、VC、路径通用的 Legacy → UIO flush 序列。 [PCI-SIG 讲解第 16、22、28–31 页][uio-flow] · [Arm / Broadcom OCP 讲稿，第 13 页][ocp-model] · [NVIDIA 混用与多路径设计议题][nvidia-uio] · [Linux DMA 内存屏障示例][barrier]
-
-## 5. 事务、流控与完成语义
-
-### 5.1 五种事务与流控资源
-
-| 事务 | 用途 | 流控类别 |
-|---|---|---|
-| UIOMWr | UIO 内存写入，期望写完成响应 | P |
-| UIOMRd | UIO 内存读取，期待读完成响应 | NP |
-| UIOWrCpl | UIO 写完成 | Cpl |
-| UIORdCpl | 不带数据的 UIO 读完成 | Cpl |
-| UIORdCplD | 带数据的 UIO 读完成 | Cpl |
-
-UIOMWr **有完成响应，流控仍使用 P 类请求信用**。信用是接收侧向发送侧公布的可接收资源额度。Requester 用 TC、Requester ID 和 Tag 关联请求与 Completion。以 Base 6.2 §2.2.6.2 为例，UIO 读和写各有独立的事务标识空间。UIO 读在相应事务组内的在途标识须唯一，写允许在规范约束下有多笔在途请求共用事务标识。UIO 通道须让 Completion 有能力越过前序 P/NP 请求，避免协议层相互等待。实际完成延迟仍受 Cpl 信用、仲裁以及反向链路负载影响。数据链路层 ACK 用于链路可靠传输，UIOWrCpl 则是 Requester 核销写依赖的事务层事件。 [PCI-SIG 讲解第 16 页][uio-flow] · [PCIe Base 6.2 §2.2.6.2][spec-id] · [Cadence 6.1 事务说明][cadence]
+### 6.1 事务、Tag 和地址
 
 ##### PCI-SIG 第 16 页 · 新事务沿用 P、NP、Cpl 三类信用
 
@@ -184,27 +267,21 @@ UIOMWr **有完成响应，流控仍使用 P 类请求信用**。信用是接收
 
 看中间的项目列表，UIO 写要回完成，仍吃 P 信用；UIO 读吃 NP 信用；完成走 Cpl。再对着下方表，前两行大多是 Y/N，末行 Cpl 对 P、NP 为 Yes。星号在表下解释，如果完成也被前序请求卡住，等完成释放资源的发起方就可能无法继续。上面的原句要结合 Flag 那行读，源端等本批必要完成后再发依赖操作。[讲稿][uio-flow]
 
-### 5.2 14-bit Tag 和可维持的在途量
-
 ##### PCI-SIG 第 21 页 · 先区分 Tag 位数，再区分标识空间
 
 [原件｜PCI-SIG UIO 讲座 · PDF 第 21 页](https://pcisig.com/sites/default/files/2026-01/PCI-SIG%20Unordered%20IO%20Webinar_Rev4_FINAL.pdf#page=21) · [在网页版对照阅读](https://shengsshengs.github.io/pcie-uio-survey/#original-pcisig-21)
 
 上半部分说在相同 RTT 下，多保留在途操作可以让高速链路有活可发。下半部分列出与传统事务分开、UIO 读写分开、不同 TC 分开三件事。位数说明标识空间的大小；能用多少还受硬件上下文和信用限制。共用写 Tag 时也要按完成范围计账。[讲稿][tags]
 
-Tag 可以理解成发起方在一笔事务发出时贴上的编号。传统 PCIe 演进中有 5、8、10-bit Tag 等模式。讲座第 21 页强调，UIO 在 Flit Mode 使用 **14-bit Tag**，UIO 与普通事务、UIO 读与写、不同 TC 的 UIO 事务分别有相应标识空间。§4 的共享写 Tag 是按组计账。能同时用多少编号，仍要看端点的上下文和回包处理能力。 [PCI-SIG 讲解第 20–21 页][tags] · [PCIe Base 6.2 §2.2.6.2][spec-id]
+Tag 可以理解成发起方在一笔事务发出时贴上的编号。传统 PCIe 演进中有 5、8、10-bit Tag 等模式。讲座第 21 页强调，UIO 在 Flit Mode 使用 **14-bit Tag**，UIO 与普通事务、UIO 读与写、不同 TC 的 UIO 事务分别有相应标识空间。§4.1 的共享写 Tag 是按组计账。能同时用多少编号，仍要看端点的上下文和回包处理能力。 [PCI-SIG 讲解第 20–21 页][tags] · [PCIe Base 6.2 §2.2.6.2][spec-id]
 
 例如希望用大小为 256 B 的读维持 64 GB/s，若设备看到的往返是 1 μs，理想估算需在途约 64 KB，也就是约 **250 笔读**。如果只能保留少量在途读，发完一批后链路就可能等响应。这个数仅演示“目标带宽 × 往返时间”的关系。实际还要考虑读完成分段、信用、队列占用和有效负载率。链路越快或路径越长，越需要有足够的在途工作掩盖时延。 [PCI-SIG 讲解第 21 页][tags] · [Synopsys 的 Tag 深度与吞吐分析][synopsys]
-
-### 5.3 64 B 的可见性与 256 B 的地址边界
 
 ##### PCI-SIG 第 23 页 · 64 B 约束块内更新
 
 [原件｜PCI-SIG UIO 讲座 · PDF 第 23 页](https://pcisig.com/sites/default/files/2026-01/PCI-SIG%20Unordered%20IO%20Webinar_Rev4_FINAL.pdf#page=23) · [在网页版对照阅读](https://shengsshengs.github.io/pcie-uio-survey/#original-pcisig-23)
 
 先看上半页对传统更新粒度的对照，再看下半页 UIO 的两点。单个自然对齐 64 B 块中，本次写实际改动的字节一起变得可见。一次写碰到两个块时，两个块则可先后更新。图文说的对象是可见性粒度，应用仍要检查消费方的同步。[讲稿][granularity]
-
-**成功完成与 64 B 更新粒度。** PCI-SIG 讲稿第 23 页以自然对齐的 64 B 块解释可见性。同一次 UIOMWr 在一个块内改动的字节作为一次更新被观察。例如写入横跨两个对齐的 64 B 块时，两个块可先后更新，观察者可能先看到其中一个块的新值。部分写入只覆盖被修改的字节，目标端仍可能合并原有数据。Linux UIO 实验实现说明将该规则定位到 **Base 6.4 §2.4.4.2**，并说明在目标发出覆盖某块的成功写完成后，随后对该目标发出的相关 UIO 访问可以观察到该次更新。§4 以 Requester 收到相关成功覆盖作为发出依赖事务的触发点。CPU 或 GPU 消费方仍按目标的同步与可见性规则访问，持久化按目标的持久性契约处理。这里核对到的是 PCI-SIG 公开讲稿与实验实现对条款的定位。各修订版的精确条文和适用例外仍需以正式规范核对。 [PCI-SIG 讲解第 23 页][granularity] · [Linux UIO 实验说明，完成与更新粒度][uio-illustrated] · [NVIDIA GPUDirect 可见性与排序示例][gpu-order]
 
 第 23 页用传统 PCIe 的字节级更新保证作对照。以同一笔对齐的 128 B 写为例，传统非 RO 语义可按地址顺序逐步更新，通用软件不能据此假设整笔或整条缓存行同时变新。UIO 允许先更新后面的对齐 64 B 块，同时保证单块内被改动的字节一起可见。这样更贴近按缓存行组织的目标互连，同时允许两个数据块各自推进。 [PCI-SIG 讲解第 23 页][granularity]
 
@@ -216,15 +293,25 @@ Tag 可以理解成发起方在一笔事务发出时贴上的编号。传统 PCI
 
 **256 B 请求边界解决地址路由。** 原句前的默认条件很重要。上面两行先说 CXL 的相邻条带可能归不同硬件；中间才给出 UIO 默认禁止跨界，随后说明 Flit 中 CRC 的封装原因；末尾讨论在合适路径上由软件放宽。放宽仍受 4 KiB、请求长度和目标约束。若 256 B 交错到不同设备，源端要按目标拆分。§9.2 会跟一笔具体地址走过 decoder。 [PCI-SIG 讲解第 24 页][request-boundary] · [Linux UIO 实验说明，请求边界][uio-illustrated] · [CXL 4.0 §9.16][cxl]
 
-## 6. UIO 的端到端启用条件
+### 6.2 源端发布
+
+##### PCI-SIG 第 22 页 · DMA 知道哪一笔是 Flag
+
+[原件｜PCI-SIG UIO 讲座 · PDF 第 22 页](https://pcisig.com/sites/default/files/2026-01/PCI-SIG%20Unordered%20IO%20Webinar_Rev4_FINAL.pdf#page=22) · [在网页版对照阅读](https://shengsshengs.github.io/pcie-uio-survey/#original-pcisig-22)
+
+上半部分把一批 payload 写和它的通知分开。标题所说的 DMA 容易，是因为描述符或引擎本来就知道通知归哪个批次。下半部分把问题换成通用 load/store 和 GPU fence：互连只见 TLP，通常无法从地址推导应用依赖；编程模型因此需要给出同步约定和作用范围。[讲稿][source-order]
+
+**DMA 与可编程访问的区别。** 固定功能 DMA 通常拿到的是一条描述符，方向、缓冲区和最后的通知可以一起交给引擎。可编程的 CPU/GPU load/store 则可能来自多个线程，硬件难以仅凭地址和写入大小判断哪一笔是发布，或者哪几笔共享依赖。GPU 的 fence 可以提供显式同步点，但 fence 的作用范围还要和队列、路径和消费方对齐。过宽的 fence 会把无关流量也纳入等待，过窄的 fence 会漏掉真实依赖。PCI-SIG 提到部分程序依赖较强的 Store 顺序，也提到 C++ 有表达同步的工具。是否能把上层语义落实到 UIO、参加等待的线程与地址范围，都需要设备、驱动或运行时提供相应契约。 [PCI-SIG 讲解第 22、28 页][source-order] · [GPUDirect RDMA 可见性与 CUDA 同步示例][gpu-order]
+
+**轮询和中断各自的发布点。** CPU 轮询 Flag 时，仍按驱动和平台约定读取后续数据，例如使用适用的 DMA 读屏障。若改用 MSI-X，控制器在源端等齐所依赖的 UIO 写入，再发 MSI-X 写。若中间还用 UIO 写了一笔 CQE，且中断依赖该 CQE 就绪，CQE 的成功完成也必须计入通知条件。传统 MSI/MSI-X 本来就依赖适用的 PCIe 排序规则先交付数据写入。UIO 方案增加的是设备侧可直接观察的完成与跨独立路径显式发布的手段，同时让一次完成返回进入通知路径。 [Linux DMA 内存屏障示例][barrier] · [Linux MSI/MSI-X 驱动指南][msi] · [SanDisk 专利中的 CQE 与中断序列][sandisk] · [PCI-SIG Flag 延迟，第 31 页][tradeoff]
+
+### 6.3 Flit 链路、启用和注意事项
 
 ##### PCI-SIG 第 28 页 · 先认清部署要查哪几件事
 
 [原件｜PCI-SIG UIO 讲座 · PDF 第 28 页](https://pcisig.com/sites/default/files/2026-01/PCI-SIG%20Unordered%20IO%20Webinar_Rev4_FINAL.pdf#page=28) · [在网页版对照阅读](https://shengsshengs.github.io/pcie-uio-survey/#original-pcisig-28)
 
 按项目分三组读。最上面是 Flit 和选用事务的配置问题；中间对照加载时可释放的排队和空闲时 Flag 多等的往返；最后几行提醒编程顺序、AtomicOps／DMWr 和 Stream IDE 的边界。后面几页分别解释这些条件。[讲稿][enable]
-
-以网卡写主机内存为例，网卡侧是 **Requester（发起方）**，主机侧路径需要提供 **Completer（完成方）**能力。若有 Switch，沿途端口也要支持并正确配置承载这种流量的通道。实际核对可以顺着这四步走。 [PCI-SIG 讲解第 27–30 页][enable] · [Cadence SVC 说明][svc]
 
 ##### PCI-SIG 第 29 页 · 按实际路径逐跳核验 Flit
 
@@ -236,20 +323,13 @@ Tag 可以理解成发起方在一笔事务发出时贴上的编号。传统 PCI
 
 [原件｜PCI-SIG PCIe 7.0 讲座 · PDF 第 13 页](https://pcisig.com/sites/default/files/2026-01/PCI-SIG%20PCIe%207.0%20Webinar_Rev5_FINAL.pdf#page=13) · [在网页版对照阅读](https://shengsshengs.github.io/pcie-uio-survey/#original-gen7-13)
 
-**先看链路上的 Flit Mode。** 右侧字节布局把帧内的 TLP 区域与链路控制、CRC、FEC 字节分开，左边的步骤按 Flit 单元说明错误处理。TLP 描述一笔事务，Flit 是线上传输单元。§5.3 的 256 B 约束请求覆盖的地址，和这个实体封装尺寸是两层规则。若从设备出发的链路进入 Flit Mode，后面任一跳只按 Non-Flit Mode 工作，端到端仍无法承载 UIO。 [PCI-SIG 讲解第 24、29 页][request-boundary] · [PCI-SIG Flit 格式讲解][gen7-webinar]
-
-1. **看角色和链路。** 确认目标功能的 Requester / Completer 能力，并检查实际路径上的链路都以 Flit Mode 运行。记录产品、端口和固件版本。
-2. **看通道和映射。** 确认沿途端口的 SVC（Streamlined Virtual Channel）能力、所选 VC 支持的协议、TC 到 VC 的映射和协商状态。VC0 保留给传统流量。
-3. **看谁选择发包。** 平台软件配置路径后，还需要 Requester 在适用的地址和业务上选择发 UIO TLP。以目标设备文档确认固件、OS、驱动与设备各自的责任。
-4. **看实际运行。** 用配置状态与 TLP trace 确认选定的读写确实走 UIO。测试超时、复位和回退，以及 Completion 压力下能否继续前进。
+**先看链路上的 Flit Mode。** 右侧字节布局把帧内的 TLP 区域与链路控制、CRC、FEC 字节分开，左边的步骤按 Flit 单元说明错误处理。TLP 描述一笔事务，Flit 是线上传输单元。§2.3 的 256 B 约束请求覆盖的地址，和这个实体封装尺寸是两层规则。若从设备出发的链路进入 Flit Mode，后面任一跳只按 Non-Flit Mode 工作，端到端仍无法承载 UIO。 [PCI-SIG 讲解第 24、29 页][request-boundary] · [PCI-SIG Flit 格式讲解][gen7-webinar]
 
 ##### PCI-SIG 第 30 页 · 可选能力与每次访问的选择
 
 [原件｜PCI-SIG UIO 讲座 · PDF 第 30 页](https://pcisig.com/sites/default/files/2026-01/PCI-SIG%20Unordered%20IO%20Webinar_Rev4_FINAL.pdf#page=30) · [在网页版对照阅读](https://shengsshengs.github.io/pcie-uio-survey/#original-pcisig-30)
 
-**支持、配置和发包是三个状态。** 上半页说可选，接着把“这一笔什么时候选 UIO”交给 Requester 的实现。地址范围后的疑问号表示一种可能的选择依据。下半页讲 Completer 按收到的事务类型生成相应完成。某设备的主存数据缓冲区可走 UIO，同一功能仍可能按传统 PCIe 访问控制寄存器或发通知。旧设备和传统流量能够共存，混用的真依赖按 §4 同步。 [PCI-SIG 讲解第 16、28–30 页][enable] · [Cadence SVC 初始化和软件控制][svc]
-
-**SVC 默认映射和生效状态。** Cadence 的 PCIe 6.1 说明确认 Legacy 流量保留 VC0，支持 UIO 的端口使用 SVC，且 VC3 是 UIO 所需资源。Linux UIO 实验实现说明引用 **Base 6.4 表 2-46、§7.9.29**，列出 SVC 的默认用途：TC0 → VC0 承载传统有序流量，TC3 → VC3 用于 UIO，TC4 → VC4 在具备相应可选能力并选择 UIO 协议时可作为第二条 UIO VC。默认映射描述资源及默认用途。端到端生效还需要两端使用 SVC、启用并完成 VC 协商，核对实际 TC 映射和所选协议，并确认业务发出了 UIO TLP。PCI-SIG 公开讲稿第 16 页给出的是非零 VC 的概览。具体可用的 VC、默认值和初始化顺序取决于端口支持和采用的 Base 修订版。6.4 的编号与细节来自公开实验实现对规范的引用，正式原文仍需核对。 [Cadence 6.1 UIO 说明][cadence] · [Cadence SVC 初始化和软件控制][svc] · [Linux UIO 实验说明，SVC 与 TC/VC][uio-illustrated] · [PCI-SIG 讲解第 16 页][uio-flow]
+**支持、配置和发包是三个状态。** 上半页说可选，接着把“这一笔什么时候选 UIO”交给 Requester 的实现。地址范围后的疑问号表示一种可能的选择依据。下半页讲 Completer 按收到的事务类型生成相应完成。某设备的主存数据缓冲区可走 UIO，同一功能仍可能按传统 PCIe 访问控制寄存器或发通知。旧设备和传统流量能够共存，混用的真依赖按 §4.2 同步。 [PCI-SIG 讲解第 16、28–30 页][enable] · [Cadence SVC 初始化和软件控制][svc]
 
 ##### PCI-SIG 第 32 页 · 表外的 AtomicOps 和 DMWr
 
@@ -264,8 +344,6 @@ Tag 可以理解成发起方在一笔事务发出时贴上的编号。传统 PCI
 页首从加密状态随传输推进讲起，后面两个端口例子才给出作用范围。从 A 去 B、C 是两条路径；X 和 Z 去同一个 Y 也可属于不同路径。读这两例时，先标出 Stream 的两端，再看第 26 页所说穿过或终结于 RC 的区别。[讲稿][switch-order]
 
 **启用 IDE 时还要按保护路径核对重排。** 讲稿第 26、33 页说明，当时的 Stream IDE 对同一受保护路径有顺序约束。它举例说，从端口 A 分去端口 B、C 的不同路径可以各自排序。若受保护的 Stream 穿过 RC，相应约束仍要跨 RC 保持。若 Stream 在 RC 终结，讲稿不要求将同一个 Stream 的逐路径约束继续带进这个 RC 后端。2026-03-19 的 *IDE TLP Reordering Enhancements* ECN 列出的受影响文档为 **PCIe Base 7.0**。公开索引说明 IDE Escort 为按 Stream 控制的可选机制，会对适用事务增加顺序约束。实现时还要按目标版本核对是否采用该 ECN，以及实际 Stream、事务类型和 Sub-Stream 的放行条件。 [PCI-SIG 讲解第 26、33 页][switch-order] · [PCI-SIG IDE 重排 ECN 官方索引][ide-ecn]
-
-![图 3：逐跳核对 Flit Mode、SVC 和 TC 到 VC 映射，再核对地址范围和实际 UIO TLP](./assets/diagrams/enable-path.svg)
 
 ## 7. 排序职责、设计复杂度与资源转移
 
@@ -287,7 +365,7 @@ Tag 可以理解成发起方在一笔事务发出时贴上的编号。传统 PCI
 
 | 部件 | 可能简化或加速的工作 | 转入的状态、资源或约束 |
 |---|---|---|
-| **PCIe Switch** | UIO 通道里的独立流可由各 egress 自行调度，减少需要跨端口协调的排序门控。慢端口有机会只拖住经过自己的流 | 需要 UIO VC 的映射、流控和混流验证，保证请求拥塞时 Completion 仍能前进。物理缓冲和仲裁策略决定背压能否继续蔓延。启用 IDE 时还需检查 §6 的版本和 Stream 条件。 |
+| **PCIe Switch** | UIO 通道里的独立流可由各 egress 自行调度，减少需要跨端口协调的排序门控。慢端口有机会只拖住经过自己的流 | 需要 UIO VC 的映射、流控和混流验证，保证请求拥塞时 Completion 仍能前进。物理缓冲和仲裁策略决定背压能否继续蔓延。启用 IDE 时还需检查 §3 的版本和 Stream 条件。 |
 | **RC / I/O Bridge** | 允许减少为传统 PCIe 顺序语义做的跨 Home、跨 Die 协调，把请求更早送到目的地。收益取决于原有 RC 的排序范围和内部路由 | 需要衔接 PCIe 请求与内部完成，在满足目标可见性条件后返回 Completion。回包排队、错误状态、IOMMU 和内部一致性路径仍需处理，传统流量仍走其既有语义 |
 | **Requester / DMA 引擎** | 已知依赖的 DMA 批次可并行发出，某批数据处理完即可推进该批的通知。独立批次可以相互重叠，隐藏部分 RTT | 增加请求关联、完成计数、错误与超时处理，以及发布依赖的状态。小批次或频繁 fence 直接暴露完成往返，批量并发则增加在途占用 |
 | **Completer 与软件** | Completer 可以按目标的可见性条件完成各笔独立事务，软件能根据设备角色和地址选择适用路径 | Completer 需要处理写回包和读返回的拆分规则。软件或固件需要发现并配置路径、选择使用范围，并协调异常、复位及回退 |
@@ -502,7 +580,7 @@ PCI-SIG 的公开材料同时列出了 Switch/RC 排序简化和更长的源端 
 
 ### 9.2 CXL.io UIO 访问对端 HDM
 
-这是 **CXL 4.0 规范允许的用例**。一块 NIC 或加速器需要向内存扩展设备写缓冲区，数据可在条件满足时留在 Switch 下。GPU 例子访问的是对端设备窗口，这里把目标换成 **CXL Type 3 内存扩展设备**上的 **HDM（主机管理的设备内存）**。“主机管理”描述地址范围由主机软件配置，数据经哪条路由拓扑和地址解码决定。Requester 发 **CXL.io UIOMWr**，写数据和回 UIO Completion 使用该协议。下文讨论这一条访问机制，CXL 还定义了适用于其他条件的 Direct CXL.mem。 [CXL 4.0 §9.16、§1][cxl] · [CXL Consortium 公开技术讲解][cxl-webinar]
+这是 **CXL 4.0 规范允许的用例**。一块 NIC 或加速器需要向内存扩展设备写缓冲区，数据可在条件满足时留在 Switch 下。GPU 例子访问的是对端设备窗口，这里把目标换成 **CXL Type 3 内存扩展设备**上的 **HDM（主机管理的设备内存）**。“主机管理”描述地址范围由主机软件配置，数据经哪条路由拓扑和地址解码决定。Requester 发 **CXL.io UIOMWr**，写数据和回 UIO Completion 使用该协议。下文讨论这一条访问机制，CXL 还定义了适用于其他条件的 Direct CXL.mem。 [CXL 4.0 §9.16、§5.4][cxl] · [CXL Consortium 公开技术讲解][cxl-webinar]
 
 CXL 4.0 §9.16 图 9-25 给出四个目标。Target 1 / 2 构成可在同一 Switch 内直达的 2-way 交错集合。访问另一分支上的 Target 3 / 4 时，请求上行到 Host Bridge，再经另一个 Root Port 下行。在第一种情形，数据请求和相应完成可留在 Switch 下方，减少主机上联流量。软件配置仍需要主机参与。 [CXL 4.0 §9.16、图 9-25][cxl]
 
@@ -522,7 +600,7 @@ CXL 4.0 §9.16 图 9-25 给出四个目标。Target 1 / 2 构成可在同一 Swi
 
 **读表 9-18。** 第一列先认接收者，分别是目标 CXL.mem 设备、Switch 上行口入口（USP）、Switch 下行口入口（DSP）。第二列再看地址匹配程度和启用位，第三列给出动作。对这里的 P2P 来说，Requester 从 Switch 的 **DSP 入口**进来。该口启用且 decoder 允许 UIO 时，表中完整匹配行指向对端 DSP。端口启用但命中 UIO=0 的范围时，对应行指向 Host。若请求已经到目标设备，目标按完整地址范围检查。页下脚注专门解释为何 Switch 可能在跨交错边界的访问上先按起始地址转发，随后由设备中止写入。 [CXL 4.0 评估版 §9.16.1，表 9-18][cxl]
 
-设同一 Switch 的二路交错窗口每 256 B 换一次目标，从窗口基址开始依次把 0–255 B、256–511 B、512–767 B 分给 Target 1、Target 2、Target 1。这是辅助理解的地址例。假设路由器收到一个从偏移 224 B 开始、长度 64 B 的 TLP，这个范围会覆盖两个目标。规范表的注释说明，Switch 的相应下游入口可按起始地址转发，由目标检查访问长度并中止横跨交错边界的写。按 Base 6.4 公开实验实现援引的默认 256 B 请求边界，源端本就应拆开这笔请求，也要遵守实际交错边界。Requester 收齐分片的成功完成再发布对应依赖。例子里的交错粒度用于**选择目标**，§5 的 64 B 用于判断**对齐块内的更新可见性**。 [CXL 4.0 §9.16.1、表 9-18 注释][cxl] · [Base 6.4 请求边界的实验实现说明][uio-illustrated] · [PCI-SIG 讲解第 23 页][granularity]
+设同一 Switch 的二路交错窗口每 256 B 换一次目标，从窗口基址开始依次把 0–255 B、256–511 B、512–767 B 分给 Target 1、Target 2、Target 1。这是辅助理解的地址例。假设路由器收到一个从偏移 224 B 开始、长度 64 B 的 TLP，这个范围会覆盖两个目标。规范表的注释说明，Switch 的相应下游入口可按起始地址转发，由目标检查访问长度并中止横跨交错边界的写。按 Base 6.4 公开实验实现援引的默认 256 B 请求边界，源端本就应拆开这笔请求，也要遵守实际交错边界。Requester 收齐分片的成功完成再发布对应依赖。例子里的交错粒度用于**选择目标**，§4.2 的 64 B 用于判断**对齐块内的更新可见性**。 [CXL 4.0 §9.16.1、表 9-18 注释][cxl] · [Base 6.4 请求边界的实验实现说明][uio-illustrated] · [PCI-SIG 讲解第 23 页][granularity]
 
 **目标一致性与软件证据。** 若目标是 HDM-DB，且 CPU 缓存中的副本需要失效或取回，目标设备通过 **CXL.mem Back-Invalidate** 与主机交换所需的 snoop / 响应，按一致性条件推进写入。CXL.io 数据面直转节省的是经主机中转的路径，CXL.mem 回主机的一致性交互仍可能进入完成关键路径。SK hynix NAND Product Solutions 的公开专利提出先触发一致性准备、再发 UIO DMA，可看作针对这段延迟的候选方案。Linux/QEMU 公开分支与测试覆盖枚举、路由配置、回退和撤销，物理链路吞吐及 HDM 一致性代价仍需硬件数据。 [CXL 4.0 §2.2.1][cxl-bi] · [SK hynix 公开专利 US12579068B2][skhynix] · [Linux/QEMU 测试仓][tests]
 
@@ -548,7 +626,7 @@ CXL 4.0 §9.16 图 9-25 给出四个目标。Target 1 / 2 构成可在同一 Swi
 
 ### 9.3 NVMe CQ 更新与 MSI-X 的显式写确认
 
-§1 的 Flag 在这里变成主机内存中**完成队列（CQ）的一条记录（CQE）**。以主机读 SSD 为例，SSD 把读出的数据写回主机缓冲区，再写 CQE。CPU 可以轮询队列，也可以等 MSI-X 后再检查。SanDisk 的公开专利描述了一类实现，让控制器用 UIOMWr 写 CQE，等主机返回对应写完成，然后发 MSI-X。这样 SSD 端可以观察到 CQE 写完成，同时要承担回包和通知前等待。专利还讨论合并通知，属于设计实例。具名 SSD 的量产启用和实测对照待核实。 [NVM Express PCIe Transport][nvme] · [NVM Express 队列说明][nvme-queues] · [SanDisk 公开专利 US12625828B2][sandisk]
+§5.4 的 Flag 在这里变成主机内存中**完成队列（CQ）的一条记录（CQE）**。以主机读 SSD 为例，SSD 把读出的数据写回主机缓冲区，再写 CQE。CPU 可以轮询队列，也可以等 MSI-X 后再检查。SanDisk 的公开专利描述了一类实现，让控制器用 UIOMWr 写 CQE，等主机返回对应写完成，然后发 MSI-X。这样 SSD 端可以观察到 CQE 写完成，同时要承担回包和通知前等待。专利还讨论合并通知，属于设计实例。具名 SSD 的量产启用和实测对照待核实。 [NVM Express PCIe Transport][nvme] · [NVM Express 队列说明][nvme-queues] · [SanDisk 公开专利 US12625828B2][sandisk]
 
 [原件｜SanDisk 美国专利 · PDF 第 4 页](https://image-ppubs.uspto.gov/dirsearch-public/print/downloadPdf/12625828#page=4) · [在网页版对照阅读](https://shengsshengs.github.io/pcie-uio-survey/#original-sandisk-4)
 
@@ -582,7 +660,7 @@ CXL 4.0 §9.16 图 9-25 给出四个目标。Target 1 / 2 构成可在同一 Swi
 
 以 **run-to-completion 的 host-memory 转发**为例。NIC 通过 DMA 把包写到本地 NUMA 的 mbuf，随后按设备的队列协议更新 RX descriptor 或 CQE。绑在同一个 NUMA 节点的 PMD 核轮询这些条目，用 burst 提取和处理多个包。TX 侧还有设备读描述符、读 payload 以及软件回收缓冲区的阶段。DPDK 的 PMD 指南明确推荐 NIC、队列数据、mbuf 和处理核保持本地性。mlx5 PMD 的设备文档则描述了 CQE 压缩、MPRQ（多包接收队列）和向量化 burst 等已有优化，直接针对 PCIe 控制开销或 CPU 处理成本。 [DPDK PMD 指南][dpdk] · [mlx5 PMD 收发与 CQE 压缩][mlx5] · [Intel DPDK 优化指南][intel-dpdk]
 
-这是 §3.2 的 A1a 在真实系统里的近似应用：packet buffer 是 Data，RX 队列的就绪状态是 Flag。收包时，轮询核看到的是 NIC 按队列协议发布的状态。是否需要 RC 跨多个 Home 维持顺序、是否有不相关事务正在被拖住，则取决于网卡对缓冲区和队列的实际放置。Intel 的两项硬件对照分别改变 CPU 与 NIC 的相对位置、同核线程数，可以用来理解这条路径上还有哪些独立变量。 [PCI-SIG 第 11 页生产者与消费者示例][producer-cases] · [DPDK PMD 指南][dpdk] · [Intel DDIO 对照][ddio] · [DPDK Test #8][dpdk-perf]
+这是 §5.5 的 A1a 在真实系统里的近似应用：packet buffer 是 Data，RX 队列的就绪状态是 Flag。收包时，轮询核看到的是 NIC 按队列协议发布的状态。是否需要 RC 跨多个 Home 维持顺序、是否有不相关事务正在被拖住，则取决于网卡对缓冲区和队列的实际放置。Intel 的两项硬件对照分别改变 CPU 与 NIC 的相对位置、同核线程数，可以用来理解这条路径上还有哪些独立变量。 [PCI-SIG 第 11 页生产者与消费者示例][producer-cases] · [DPDK PMD 指南][dpdk] · [Intel DDIO 对照][ddio] · [DPDK Test #8][dpdk-perf]
 
 在这样的基线中，UIO 收益偏低有三条具体原因。
 
@@ -675,7 +753,7 @@ CXL 4.0 §9.16 图 9-25 给出四个目标。Target 1 / 2 构成可在同一 Swi
 
 [原件｜PCI-SIG UIO 讲座 · PDF 第 34 页](https://pcisig.com/sites/default/files/2026-01/PCI-SIG%20Unordered%20IO%20Webinar_Rev4_FINAL.pdf#page=34) · [在网页版对照阅读](https://shengsshengs.github.io/pcie-uio-survey/#original-pcisig-34)
 
-**读第 34 页的结语。** 顶部几行把传统发布模型与多路径需求放在一起，回扣 §3 的 Data → Flag。居中的三条分别列出较大的 Tag 空间、64 B 更新粒度，以及扩展、功耗和成本目标。最后两条把系统软件启用和多链路非树形拓扑列为后续方向。前两项协议特性可以对着第 21、23 页查机制，下面两类系统目标要以具体平台的配置和测量核实。 [PCI-SIG 讲解第 34 页][webinar-motivation]
+**读第 34 页的结语。** 顶部几行把传统发布模型与多路径需求放在一起，回扣 §5 的 Data → Flag。居中的三条分别列出较大的 Tag 空间、64 B 更新粒度，以及扩展、功耗和成本目标。最后两条把系统软件启用和多链路非树形拓扑列为后续方向。前两项协议特性可以对着第 21、23 页查机制，下面两类系统目标要以具体平台的配置和测量核实。 [PCI-SIG 讲解第 34 页][webinar-motivation]
 
 回到最初的 Data → Flag，UIO 让路径能够独立转发数据，由生产者等实际依赖的完成再发布。这项改变可以与已有的 Direct Home 共用。它能省多少取决于互连还有多少排序等待，源端则要支付写回包、在途状态和通知往返。PCI-SIG 讲座还把功耗效率和实现成本列为多路径扩展的目标。少走几跳、减少跨 Socket 往返或在低负载时停用部分链路都有可能降低代价，公开讲稿没有产品功耗或面积对照。 [PCI-SIG 讲解第 17、25–26、31、34 页][webinar-motivation] · [OCP 性能模型][ocp-model]
 
@@ -687,6 +765,7 @@ CXL 4.0 §9.16 图 9-25 给出四个目标。Target 1 / 2 构成可在同一 Swi
 [producer-cases]: ./evidence/README.md#pcisig-uio-webinar
 [webinar-motivation]: ./evidence/README.md#pcisig-uio-webinar
 [gen7-webinar]: ./evidence/README.md#pcisig-gen7-webinar
+[base-61]: ./evidence/README.md#pcisig-base-index
 [base-index]: ./evidence/README.md#pcisig-base-index
 [ordering]: ./evidence/README.md#pcisig-uio-webinar
 [uio-flow]: ./evidence/README.md#pcisig-uio-webinar
