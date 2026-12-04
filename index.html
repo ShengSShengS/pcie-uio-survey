@@ -22,7 +22,7 @@
 <li><a href="#section-2">2. UIO 为什么可能有用</a><ul>
 <li><a href="#section-2-1">2.1 独立快读可以绕开慢写</a></li>
 <li><a href="#section-2-2">2.2 多条路径可以独立搬运数据</a></li>
-<li><a href="#section-2-3">2.3 节省的工作和新增的工作</a></li>
+<li><a href="#section-2-3">2.3 保序职责转移到哪里，代价落在哪里</a></li>
 </ul>
 </li>
 <li><a href="#section-3">3. 服务器 CPU：路由和排序分开算</a><ul>
@@ -68,37 +68,56 @@
 <p>设备可把互不依赖的数据 A、B 分开写。B 即使先完成，只要通知代表「A 和 B 都就绪」，源端就还要等 A。对这样的批次，源端掌握发布时点，路径可以各自调度。两个实际可用的入口或链路仍由设备、平台和软件提供。 <a href="./evidence/index.html#pcisig-uio-webinar">PCI-SIG 讲稿第 18、22、25 页</a></p>
 <figure class="survey-figure"><img src="./assets/diagrams/requester-completion.svg" alt="B 先完成，覆盖 A 和 B 的通知要等两份数据都写成功。" loading="lazy"><figcaption>B 先完成，覆盖 A 和 B 的通知要等两份数据都写成功。 <a href="./assets/diagrams/requester-completion.svg" target="_blank" rel="noopener">查看大图</a></figcaption></figure>
 
-<h3 id="section-2-3">2.3 节省的工作和新增的工作</h3>
+<h3 id="section-2-3">2.3 保序职责转移到哪里，代价落在哪里</h3>
+<p><strong>UIO 把「等数据写好后再发通知」的职责交给请求发起方。</strong> 互连可以少为独立流做顺序协调。发起方则要保存依赖、收齐完成，再放行通知。具体能省多少，要分别看<strong>设计状态放在哪里</strong>、<strong>运行时等待发生在哪里</strong>。 <a href="./evidence/index.html#pcisig-uio-webinar">PCI-SIG 讲稿第 16、22、26、31 页</a></p>
+<h4 id="设计状态从互连转向请求发起端">设计状态从互连转向请求发起端</h4>
+<p>固定一条服务器路径。网卡经 Switch 和 Root Complex（RC）访问主存。慢写 <strong>Data</strong> 去远端 Home Agent（HA），本地快读 <strong>R</strong> 读取另一个缓冲区，<strong>Flag</strong> 写入本地供 CPU 轮询。R 与 Data 无业务依赖，Flag 依赖 Data。两种方式使用相同的物理入口和目标。 <a href="./evidence/index.html#pcisig-uio-webinar">PCI-SIG 双 Socket 示例</a> · <a href="./evidence/index.html#ocp-arm-broadcom-model">OCP 慢写与独立读模型</a></p>
+<figure class="survey-figure"><img src="./assets/diagrams/ordering-transfer.svg" alt="同一条服务器路径上，传统方式由互连执行适用的保序规则，UIO 由网卡跟踪完成后再发 Flag。" loading="lazy"><figcaption>同一条服务器路径上，传统方式由互连执行适用的保序规则，UIO 由网卡跟踪完成后再发 Flag。 <a href="./assets/diagrams/ordering-transfer.svg" target="_blank" rel="noopener">查看大图</a></figcaption></figure>
+
+<p>传统方式里，网卡可以先把 Data 和 Flag 都交给互连。沿途的队列和仲裁按适用的 PCIe 规则约束后继事务，RC 把这个顺序接到主机内存的可见性规则上。UIO 方式里，网卡先留住 Flag，收到这批 Data 的成功完成才发它。互连获得的自由度是按资源转发独立的 Data 和 R。 <a href="./evidence/index.html#pcisig-uio-webinar">PCI-SIG 讲稿第 9–11、22、26 页</a></p>
 <table>
 <thead>
 <tr>
-<th>在哪里</th>
-<th>可能减少的工作</th>
-<th>要承担的工作</th>
+<th>部件</th>
+<th>可以少做什么</th>
+<th>要保留或增加什么</th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td>Switch、主机桥</td>
-<td>为独立流做跨出口、跨 Home 的顺序协调</td>
-<td>转发请求和完成，保证回包可前进</td>
+<td><strong>PCIe Switch</strong></td>
+<td>适用的 UIO 流量可以减少为传统顺序做的跨出口协调</td>
+<td>路由、链路信用、服务仲裁和完成前进仍由 Switch 处理。共享资源仍会造成背压</td>
 </tr>
 <tr>
-<td>发起设备</td>
-<td>可并行发更多独立请求，按批次发布</td>
-<td>记录依赖、计账、处理超时并等待必要完成</td>
+<td><strong>RC / 主机桥</strong></td>
+<td>独立写可以较早送给各自的 Home，减少为跨目标发布顺序做的协调</td>
+<td>接收内部结果、生成返回给 NIC 的 PCIe 写完成，还要继续支持传统流量。内部确认的形式由平台实现</td>
 </tr>
 <tr>
-<td>目标及返回路径</td>
-<td>可按目标资源处理各自的请求</td>
-<td>执行目标一致性操作，生成和运送新增的写完成</td>
+<td><strong>Requester / NIC DMA</strong></td>
+<td>可并行推进互不依赖的批次</td>
+<td>记录每批依赖和在途写，核销分段或合并的完成，收到失败或超时时走恢复路径</td>
+</tr>
+<tr>
+<td><strong>目标 HA 与返回路径</strong></td>
+<td>目标可以按自己的资源处理独立工作</td>
+<td>HA 仍按需要执行 snoop、取回脏数据等一致性工作。新增写完成还会占用返回带宽和 Cpl 队列</td>
 </tr>
 </tbody>
 </table>
-<p><strong>可能更快的是无关流量，可能更慢的是本批通知。</strong> 空载或小批次时，等待写完成返回的时间容易直接加到通知上。并发高时，独立工作可能盖住这段往返，但写完成仍会占用反向带宽。公开资料给出了顺序逻辑的简化机会，产品的面积、功耗和缓冲节省仍缺可复核的对照。 <a href="./evidence/index.html#pcisig-uio-webinar">PCI-SIG 讲稿第 26、31 页</a> · <a href="./evidence/index.html#pcisig-devcon-2024">Cadence 控制器设计摘要</a></p>
+<p>实现验证也随之改变。Switch 和 RC 要验证拥塞时完成仍能向前走。NIC 要验证完成乱序、分段或失败时，Flag 都在正确的时点发出。共享 Tag 的具体计账见 §6.2。现有公开材料能说明局部逻辑有哪些简化机会，整个平台能省多少面积、缓冲和功耗仍缺可复核的产品对照。 <a href="./evidence/index.html#pcisig-uio-webinar">PCI-SIG 第 16、26 页</a> · <a href="./evidence/index.html#pcisig-devcon-2024">Cadence 控制器设计摘要</a> · <a href="./evidence/index.html#pcisig-devcon-2026-tw">Cadence 验证议题</a></p>
+<h4 id="独立快读与本批通知的等待分开看">独立快读与本批通知的等待分开看</h4>
+<p>下图假设两种方式的远端写服务时间相同。传统路径上，R 的结果受先前慢写的排序约束。UIO 路径的本地目标和回程有空余资源。图只比较事件先后。 <a href="./evidence/index.html#pcisig-uio-webinar">PCI-SIG 讲稿第 28、31 页</a> · <a href="./evidence/index.html#ocp-arm-broadcom-model">OCP 讲稿第 10–11 页</a></p>
+<figure class="survey-figure"><img src="./assets/diagrams/ordering-timeline.svg" alt="同一笔慢写下，传统路径中的独立读结果会被顺序挡住。UIO 可以提前返回快读，Flag 则在 NIC 处等待写完成。" loading="lazy"><figcaption>同一笔慢写下，传统路径中的独立读结果会被顺序挡住。UIO 可以提前返回快读，Flag 则在 NIC 处等待写完成。 <a href="./assets/diagrams/ordering-timeline.svg" target="_blank" rel="noopener">查看大图</a></figcaption></figure>
+
+<ol>
+<li><strong>快读 R 看自己的完成。</strong> 本地目标可以早早读出结果。在图示的严格排序基线里，路径暂未放行这笔读的完成。UIO 放开这项约束后，R 可先回到网卡。</li>
+<li><strong>Flag 看最后一笔必要的 Data 写完成。</strong> 传统方式可以提前把 Flag 送进路径，等 Data 可见再放行。UIO 的网卡要等写完成实际返回，然后才把 Flag 发出去。同一批次若写了多个块，等的是最后一笔必要的成功完成。</li>
+<li><strong>连续批次看在途量和返回压力。</strong> 假设目标是持续写 64 GB/s，写完成往返 1 μs，仅覆盖这段往返就要维持约 64 KB 数据在途，约合 250 笔 256 B 写。这是流水估算。还要核对 NIC 的跟踪容量、Cpl 信用和写完成对读完成的挤占。若共用出口已满，两种流量仍会争用它。 <a href="./evidence/index.html#pcisig-uio-webinar">PCI-SIG 讲稿第 21、31 页</a> · <a href="./evidence/index.html#pcisig-base-62">Base 6.2 完成规则</a></li>
+</ol>
 <details class="reading-notes">
 <summary>展开原页 · 传统排序、UIO 机制与代价</summary>
-<figure class="survey-figure"><img src="./assets/diagrams/ordering-transfer.svg" alt="排序责任移到发起方，目标继续处理地址和一致性。" loading="lazy"><figcaption>排序责任移到发起方，目标继续处理地址和一致性。 <a href="./assets/diagrams/ordering-transfer.svg" target="_blank" rel="noopener">查看大图</a></figcaption></figure>
 <h5 id="pci-sig-第-9-页-两个小表定义要保护的结果">PCI-SIG 第 9 页 · 两个小表定义要保护的结果</h5>
 <section class="original-page" data-doc="pcisig" data-page="9" id="original-pcisig-9">
 <p class="original-heading"><strong>PCI-SIG UIO 讲座 · PDF 第 9 页</strong> <a href="https://pcisig.com/sites/default/files/2026-01/PCI-SIG%20Unordered%20IO%20Webinar_Rev4_FINAL.pdf#page=9" target="_blank" rel="noopener">打开原件</a></p><button type="button" class="open-source-pdf">在文内打开本机 PDF</button><input type="file" class="source-pdf-input" accept="application/pdf,.pdf" hidden><p class="source-file-hint">选取同一份讲稿或报告即可对照各页。本机归档名 <code>pcisig-uio-webinar.pdf</code>。</p><div class="local-pdf"></div></section>

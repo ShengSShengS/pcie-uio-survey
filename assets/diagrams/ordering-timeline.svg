@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 548" width="1000" height="548" role="img" aria-labelledby="title description">
+  <title id="title">一次慢写、一次独立读和一个发布标志的时序</title>
+  <desc id="description">示意条件为同一目标服务时间、传统读完成受慢写约束、UIO 路径有资源。传统场景下读完成和提前提交的 Flag 等写入推进。UIO 场景下读可以更早完成，NIC 在写完成返回前保持 Flag 未发送。没有实际时间刻度。</desc>
+  <defs>
+    <pattern id="wait" patternUnits="userSpaceOnUse" width="8" height="8" patternTransform="rotate(45)">
+      <rect width="8" height="8" fill="#fff2e6"/>
+      <path d="M0 0 V8" stroke="#bd7f57" stroke-width="2"/>
+    </pattern>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M1 1 L9 5 L1 9 Z" fill="#40596f"/>
+    </marker>
+    <marker id="blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M1 1 L9 5 L1 9 Z" fill="#075e92"/>
+    </marker>
+  </defs>
+  <rect x="1" y="1" width="998" height="546" rx="12" fill="#f8fbff" stroke="#c5d5e3"/>
+  <g font-family="Microsoft YaHei, PingFang SC, Noto Sans CJK SC, sans-serif" fill="#182634">
+    <g font-size="25" font-weight="700">
+      <text x="24" y="38">传统严格排序：请求先进入路径</text>
+      <text x="24" y="297">UIO：网卡等到完成再发 Flag</text>
+    </g>
+    <g font-size="20">
+      <text x="24" y="94">慢写 Data</text><text x="24" y="153">独立快读 R</text><text x="24" y="212">通知 Flag</text>
+      <text x="24" y="353">慢写 Data</text><text x="24" y="412">独立快读 R</text><text x="24" y="471">通知 Flag</text>
+    </g>
+    <path d="M550 65 V233 M550 324 V495" stroke="#90a6b8" stroke-dasharray="5 5"/>
+    <g fill="#dae5ed" stroke="#90a6b8">
+      <rect x="172" y="72" width="378" height="30" rx="4"/>
+      <rect x="172" y="331" width="378" height="30" rx="4"/>
+    </g>
+    <g font-size="17" text-anchor="middle">
+      <text x="361" y="93">送往远端并由目标处理</text>
+      <text x="361" y="352">送往远端并由目标处理</text>
+    </g>
+    <g fill="#e7f4fc" stroke="#3680aa">
+      <rect x="230" y="131" width="125" height="30" rx="4"/>
+      <rect x="230" y="390" width="125" height="30" rx="4"/>
+      <rect x="550" y="190" width="87" height="30" rx="4"/>
+      <rect x="750" y="449" width="106" height="30" rx="4"/>
+    </g>
+    <g fill="url(#wait)" stroke="#b7815d">
+      <rect x="355" y="131" width="195" height="30" rx="4"/>
+      <rect x="306" y="190" width="244" height="30" rx="4"/>
+      <rect x="306" y="449" width="444" height="30" rx="4"/>
+    </g>
+    <g font-size="17" text-anchor="middle">
+      <text x="292" y="152">本地读就绪</text><text x="292" y="411">本地读就绪</text>
+      <text x="452" y="152" fill="#633b26">返回结果前等保序</text>
+      <text x="428" y="211" fill="#633b26">NIC 已发 Flag，路径等待</text>
+      <text x="528" y="470" fill="#633b26">NIC 留住 Flag，等本批写完成</text>
+      <text x="594" y="211">放行</text><text x="803" y="470">发出 Flag</text>
+    </g>
+    <g fill="none" stroke="#075e92" stroke-width="2.5" marker-end="url(#blue)">
+      <path d="M553 146 H631"/><path d="M358 405 H435"/>
+      <path d="M553 346 H746" stroke-dasharray="7 4"/>
+    </g>
+    <circle cx="550" cy="87" r="4" fill="#40596f"/><circle cx="550" cy="346" r="4" fill="#40596f"/>
+    <path d="M750 347 V447" stroke="#075e92" stroke-dasharray="5 5"/>
+    <g font-size="17" fill="#415b70">
+      <text x="562" y="89">Data 可见</text><text x="561" y="321">Data 可见</text>
+      <text x="640" y="152" fill="#075e92">读完成返回</text>
+      <text x="445" y="411" fill="#075e92">读完成返回</text>
+      <text x="756" y="352" fill="#075e92">NIC 收到写完成</text>
+      <text x="648" y="211">Flag 可见</text><text x="865" y="470">Flag 可见</text>
+    </g>
+    <path d="M24 251 H976 M172 510 H969" stroke="#a8bfce"/>
+    <path d="M172 510 H969" stroke="#40596f" marker-end="url(#arrow)"/>
+    <text x="24" y="516" font-size="17" fill="#415b70">事件顺序</text>
+    <text x="964" y="533" text-anchor="end" font-size="17" fill="#415b70">示意，无时间刻度</text>
+  </g>
+</svg>

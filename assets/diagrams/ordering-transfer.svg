@@ -1,42 +1,62 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 375" width="1120" height="375" role="img" aria-labelledby="title description">
-<title id="title">发布顺序的职责与回包负载</title>
-<desc id="description">数据到通知有真实依赖。比较两种执行位置，并保留目标侧的一致性处理。</desc>
-<defs><marker id="blue" markerWidth="9" markerHeight="9" viewBox="0 0 9 9" refX="8" refY="4.5" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0 L9 4.5 L0 9 Z" fill="#185eac"/></marker>
-<marker id="teal" markerWidth="9" markerHeight="9" viewBox="0 0 9 9" refX="8" refY="4.5" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0 L9 4.5 L0 9 Z" fill="#08746c"/></marker>
-<marker id="rust" markerWidth="9" markerHeight="9" viewBox="0 0 9 9" refX="8" refY="4.5" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0 L9 4.5 L0 9 Z" fill="#994521"/></marker>
-<marker id="purple" markerWidth="9" markerHeight="9" viewBox="0 0 9 9" refX="8" refY="4.5" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0 L9 4.5 L0 9 Z" fill="#6a4694"/></marker>
-<marker id="grey" markerWidth="9" markerHeight="9" viewBox="0 0 9 9" refX="8" refY="4.5" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0 L9 4.5 L0 9 Z" fill="#b2c4d4"/></marker></defs>
-<g font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', 'Segoe UI', sans-serif">
-<rect x="1" y="1" width="1118" height="373" rx="18" fill="#f8fbff" stroke="#b2c4d4" stroke-width="1.5"/>
-<text x="32" y="44" fill="#15283a" font-size="28" font-weight="700" text-anchor="start">发布顺序的职责与回包负载</text>
-<text x="33" y="73" fill="#42566a" font-size="17" font-weight="400" text-anchor="start">数据到通知有真实依赖。比较两种执行位置，并保留目标侧的一致性处理。</text>
-<text x="34" y="118" fill="#42566a" font-size="16" font-weight="700" text-anchor="start">Legacy Posted Write</text>
-<rect x="33" y="129" width="243" height="66" rx="12" fill="#f2f6fa" stroke="#b2c4d4" stroke-width="1.5"/>
-<text x="154.5" y="157.5" fill="#15283a" font-size="19" font-weight="700" text-anchor="middle">NIC 发数据与通知</text>
-<text x="154.5" y="180.5" fill="#42566a" font-size="15" font-weight="400" text-anchor="middle">无逐笔写完成</text>
-<rect x="433" y="129" width="254" height="66" rx="12" fill="#f2f6fa" stroke="#b2c4d4" stroke-width="1.5"/>
-<text x="560.0" y="157.5" fill="#15283a" font-size="19" font-weight="700" text-anchor="middle">互连执行适用的顺序</text>
-<text x="560.0" y="180.5" fill="#42566a" font-size="15" font-weight="400" text-anchor="middle">可能发生跨目标门控</text>
-<rect x="846" y="129" width="241" height="66" rx="12" fill="#e0f3ef" stroke="#08746c" stroke-width="1.5"/>
-<text x="966.5" y="157.5" fill="#15283a" font-size="19" font-weight="700" text-anchor="middle">目标 HA / Completer</text>
-<text x="966.5" y="180.5" fill="#42566a" font-size="15" font-weight="400" text-anchor="middle">一致性与写入可见性</text>
-<path d="M 276 162 L 433 162" fill="none" stroke="#185eac" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#blue)"/>
-<path d="M 687 162 L 846 162" fill="none" stroke="#185eac" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#blue)"/>
-<text x="34" y="229" fill="#42566a" font-size="16" font-weight="700" text-anchor="start">UIO</text>
-<rect x="33" y="240" width="243" height="66" rx="12" fill="#e8f2ff" stroke="#185eac" stroke-width="1.5"/>
-<text x="154.5" y="268.5" fill="#15283a" font-size="19" font-weight="700" text-anchor="middle">NIC 跟踪完成</text>
-<text x="154.5" y="291.5" fill="#42566a" font-size="15" font-weight="400" text-anchor="middle">依赖满足后发通知</text>
-<rect x="433" y="240" width="254" height="66" rx="12" fill="#e8f2ff" stroke="#185eac" stroke-width="1.5"/>
-<text x="560.0" y="268.5" fill="#15283a" font-size="19" font-weight="700" text-anchor="middle">互连调度独立数据</text>
-<text x="560.0" y="291.5" fill="#42566a" font-size="15" font-weight="400" text-anchor="middle">处理 Cpl 信用与返回</text>
-<rect x="846" y="240" width="241" height="66" rx="12" fill="#e0f3ef" stroke="#08746c" stroke-width="1.5"/>
-<text x="966.5" y="268.5" fill="#15283a" font-size="19" font-weight="700" text-anchor="middle">目标 HA / Completer</text>
-<text x="966.5" y="291.5" fill="#42566a" font-size="15" font-weight="400" text-anchor="middle">一致性与写入可见性</text>
-<path d="M 276 273 L 433 273" fill="none" stroke="#185eac" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#blue)"/>
-<path d="M 687 273 L 846 273" fill="none" stroke="#185eac" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#blue)"/>
-<path d="M 965 307 L 965 329 L 155 329 L 155 307" fill="none" stroke="#08746c" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#teal)"/>
-<rect x="399" y="315" width="321" height="26" rx="0" fill="#f8fbff" stroke="#f8fbff" stroke-width="1.5"/>
-<text x="559" y="334" fill="#08746c" font-size="16" font-weight="600" text-anchor="middle">UIO 写完成回到 Requester</text>
-<text x="34" y="359" fill="#42566a" font-size="16" font-weight="400" text-anchor="start">Requester 收齐完成以前保留在途状态。反向链路还可能同时承载读完成。</text>
-</g>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 450" width="1000" height="450" role="img" aria-labelledby="title description">
+  <title id="title">同一条服务器路径上的保序状态</title>
+  <desc id="description">两种方式都经过网卡、交换机、主机根复合体和目标 Home Agent。上半是传统排序，互连执行适用的放行约束。下半是 UIO，网卡按批次跟踪完成并控制 Flag 的发送，Root Complex 的写完成经过交换机回到网卡。目标的一致性工作保留。</desc>
+  <defs>
+    <marker id="forward" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M1 1 L9 5 L1 9 Z" fill="#40596f"/>
+    </marker>
+    <marker id="return" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M1 1 L9 5 L1 9 Z" fill="#075e92"/>
+    </marker>
+  </defs>
+  <rect x="1" y="1" width="998" height="448" rx="12" fill="#f8fbff" stroke="#c5d5e3"/>
+  <g font-family="Microsoft YaHei, PingFang SC, Noto Sans CJK SC, sans-serif" fill="#182634">
+    <g font-size="25" font-weight="700">
+      <text x="24" y="36">传统严格排序</text>
+      <text x="24" y="239">采用 UIO</text>
+    </g>
+    <g fill="#fff" stroke="#a8bfce" stroke-width="2">
+      <rect x="24" y="96" width="189" height="98" rx="7"/>
+      <rect x="271" y="96" width="189" height="98" rx="7" fill="#fff3e8" stroke="#a96337"/>
+      <rect x="518" y="96" width="200" height="98" rx="7" fill="#fff3e8" stroke="#a96337"/>
+      <rect x="776" y="96" width="200" height="98" rx="7"/>
+      <rect x="24" y="300" width="189" height="101" rx="7" fill="#e5f1fb" stroke="#2676a5"/>
+      <rect x="271" y="300" width="189" height="101" rx="7"/>
+      <rect x="518" y="300" width="200" height="101" rx="7"/>
+      <rect x="776" y="300" width="200" height="101" rx="7"/>
+    </g>
+    <g text-anchor="middle" font-size="21" font-weight="700">
+      <text x="118" y="127">NIC 发起端</text>
+      <text x="365" y="127">PCIe Switch</text>
+      <text x="618" y="127">Root Complex</text>
+      <text x="876" y="127">目标 Home Agent</text>
+      <text x="118" y="332">NIC 发起端</text>
+      <text x="365" y="332">PCIe Switch</text>
+      <text x="618" y="332">Root Complex</text>
+      <text x="876" y="332">目标 Home Agent</text>
+    </g>
+    <g text-anchor="middle" font-size="17" fill="#415b70">
+      <text x="118" y="153">先发 Data，再发 Flag</text><text x="118" y="176">普通写无逐笔完成</text>
+      <text x="365" y="153">按适用规则仲裁</text><text x="365" y="176">约束跨出口放行</text>
+      <text x="618" y="153">衔接主机内部一致性</text><text x="618" y="176">维持跨目标的发布顺序</text>
+      <text x="876" y="153">远端 HA 处理 Data</text><text x="876" y="176">本地 HA 处理读和 Flag</text>
+      <text x="118" y="359">按批次记录写依赖</text><text x="118" y="382">收齐成功完成再发 Flag</text>
+      <text x="365" y="359">独立事务可各自调度</text><text x="365" y="382">转发并保障完成前进</text>
+      <text x="618" y="359">送达目标并接回确认</text><text x="618" y="382">生成 PCIe 写完成</text>
+      <text x="876" y="359">处理同一组目标访问</text><text x="876" y="382">维持写入可见性与一致性</text>
+    </g>
+    <g fill="none" stroke="#40596f" stroke-width="2.5" marker-end="url(#forward)">
+      <path d="M216 145 H266"/><path d="M463 145 H513"/><path d="M721 145 H771"/>
+      <path d="M216 349 H266"/><path d="M463 349 H513"/><path d="M721 349 H771"/>
+    </g>
+    <g fill="#415b70" font-size="17">
+      <text x="24" y="77">请求去程：普通写 Data、独立读、普通写 Flag</text>
+      <text x="24" y="279">请求去程：UIO 写 Data、UIO 独立读，随后发 Flag</text>
+    </g>
+    <path d="M618 403 V425 H118 V405" fill="none" stroke="#075e92" stroke-width="2.5" stroke-dasharray="7 4" marker-end="url(#return)"/>
+    <rect x="205" y="414" width="309" height="23" fill="#f8fbff"/>
+    <text x="360" y="431" font-size="17" text-anchor="middle" fill="#075e92" font-weight="700">写完成从 RC 经 Switch 回到 NIC</text>
+    <path d="M874 404 V419 H632 V405" fill="none" stroke="#40596f" stroke-width="1.7" marker-end="url(#forward)"/>
+    <text x="700" y="438" font-size="16" fill="#415b70">主机内部确认由实现定义</text>
+  </g>
 </svg>
