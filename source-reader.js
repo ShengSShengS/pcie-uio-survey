@@ -1,5 +1,29 @@
 const previews = new Map();
 
+const contents = document.querySelector("aside > details");
+if (contents && window.matchMedia("(max-width: 800px)").matches) {
+  contents.open = false;
+}
+
+function revealLinkedNotes() {
+  let id;
+  try {
+    id = decodeURIComponent(window.location.hash.slice(1));
+  } catch {
+    return;
+  }
+
+  const target = document.getElementById(id);
+  const notes = target?.closest("details.reading-notes");
+  if (!notes || notes.open) return;
+
+  notes.open = true;
+  requestAnimationFrame(() => target.scrollIntoView());
+}
+
+revealLinkedNotes();
+window.addEventListener("hashchange", revealLinkedNotes);
+
 function attachPreview(container, fileUrl, selected) {
   container.querySelector(".local-pdf").replaceChildren();
   const disclosure = document.createElement("details");

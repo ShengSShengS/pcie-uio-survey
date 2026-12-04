@@ -17,11 +17,11 @@
 
 | 讲稿技术内容 | 调研正文 | 原件页码入口 |
 |---|---|---|
-| PCIe 拓扑、主存与设备 MMIO、代际和分层 | §5.1–5.3 | [第 5 页，拓扑与地址](https://pcisig.com/sites/default/files/2026-01/PCI-SIG%20Unordered%20IO%20Webinar_Rev4_FINAL.pdf#page=5) · [第 6–7 页，代际与分层](https://pcisig.com/sites/default/files/2026-01/PCI-SIG%20Unordered%20IO%20Webinar_Rev4_FINAL.pdf#page=6) |
-| 生产者与消费者、双向设备同步、排序与前进性、A1a/B1a/C1a | §5.4–5.6 | [第 9–10 页，排序模型](https://pcisig.com/sites/default/files/2026-01/PCI-SIG%20Unordered%20IO%20Webinar_Rev4_FINAL.pdf#page=9) · [第 11 页，A1a](https://pcisig.com/sites/default/files/2026-01/PCI-SIG%20Unordered%20IO%20Webinar_Rev4_FINAL.pdf#page=11) · [第 12 页，B1a](https://pcisig.com/sites/default/files/2026-01/PCI-SIG%20Unordered%20IO%20Webinar_Rev4_FINAL.pdf#page=12) · [第 13 页，C1a](https://pcisig.com/sites/default/files/2026-01/PCI-SIG%20Unordered%20IO%20Webinar_Rev4_FINAL.pdf#page=13) |
-| 扩展动机、五种事务、双 Socket 与多端口 | §2、§5.6、§6.1、§8.1、§9.1 | [第 15–16 页，动机与事务](https://pcisig.com/sites/default/files/2026-01/PCI-SIG%20Unordered%20IO%20Webinar_Rev4_FINAL.pdf#page=15) · [第 17–18 页，拓扑](https://pcisig.com/sites/default/files/2026-01/PCI-SIG%20Unordered%20IO%20Webinar_Rev4_FINAL.pdf#page=17) |
-| Tag、DMA 与可编程访问、64 B 更新、256 B 请求边界、非树拓扑与排序开销 | §2、§4、§6.1–6.2、§7–9 | [第 20–23 页，Tag 与更新](https://pcisig.com/sites/default/files/2026-01/PCI-SIG%20Unordered%20IO%20Webinar_Rev4_FINAL.pdf#page=20) · [第 24 页，CXL 交错边界](https://pcisig.com/sites/default/files/2026-01/PCI-SIG%20Unordered%20IO%20Webinar_Rev4_FINAL.pdf#page=24) · [第 25–26 页，非树拓扑和 Switch/RC](https://pcisig.com/sites/default/files/2026-01/PCI-SIG%20Unordered%20IO%20Webinar_Rev4_FINAL.pdf#page=25) |
-| Flit、选择发包、通知延迟、AtomicOps/DMWr、Stream IDE、收益和后续方向 | §3、§6.3、§7、§9.1、§11 | [第 28–30 页，系统启用](https://pcisig.com/sites/default/files/2026-01/PCI-SIG%20Unordered%20IO%20Webinar_Rev4_FINAL.pdf#page=28) · [第 31–34 页，取舍与边界](https://pcisig.com/sites/default/files/2026-01/PCI-SIG%20Unordered%20IO%20Webinar_Rev4_FINAL.pdf#page=31) |
+| PCIe 拓扑、主存与设备 MMIO、代际和分层 | §6.4 | [第 5 页，拓扑与地址](https://pcisig.com/sites/default/files/2026-01/PCI-SIG%20Unordered%20IO%20Webinar_Rev4_FINAL.pdf#page=5) · [第 6–7 页，代际与分层](https://pcisig.com/sites/default/files/2026-01/PCI-SIG%20Unordered%20IO%20Webinar_Rev4_FINAL.pdf#page=6) |
+| 生产者与消费者、双向设备同步、排序与前进性、A1a/B1a/C1a | §1–2 | [第 9–10 页，排序模型](https://pcisig.com/sites/default/files/2026-01/PCI-SIG%20Unordered%20IO%20Webinar_Rev4_FINAL.pdf#page=9) · [第 11 页，A1a](https://pcisig.com/sites/default/files/2026-01/PCI-SIG%20Unordered%20IO%20Webinar_Rev4_FINAL.pdf#page=11) · [第 12 页，B1a](https://pcisig.com/sites/default/files/2026-01/PCI-SIG%20Unordered%20IO%20Webinar_Rev4_FINAL.pdf#page=12) · [第 13 页，C1a](https://pcisig.com/sites/default/files/2026-01/PCI-SIG%20Unordered%20IO%20Webinar_Rev4_FINAL.pdf#page=13) |
+| 扩展动机、五种事务、双 Socket 与多端口 | §2、§3.1、§4.1、§6.1 | [第 15–16 页，动机与事务](https://pcisig.com/sites/default/files/2026-01/PCI-SIG%20Unordered%20IO%20Webinar_Rev4_FINAL.pdf#page=15) · [第 17–18 页，拓扑](https://pcisig.com/sites/default/files/2026-01/PCI-SIG%20Unordered%20IO%20Webinar_Rev4_FINAL.pdf#page=17) |
+| Tag、DMA 与可编程访问、64 B 更新、256 B 请求边界、非树拓扑与排序开销 | §2、§4.1–4.2、§6.1–6.4 | [第 20–23 页，Tag 与更新](https://pcisig.com/sites/default/files/2026-01/PCI-SIG%20Unordered%20IO%20Webinar_Rev4_FINAL.pdf#page=20) · [第 24 页，CXL 交错边界](https://pcisig.com/sites/default/files/2026-01/PCI-SIG%20Unordered%20IO%20Webinar_Rev4_FINAL.pdf#page=24) · [第 25–26 页，非树拓扑和 Switch/RC](https://pcisig.com/sites/default/files/2026-01/PCI-SIG%20Unordered%20IO%20Webinar_Rev4_FINAL.pdf#page=25) |
+| Flit、选择发包、通知延迟、AtomicOps/DMWr、Stream IDE、收益和后续方向 | §2.3、§5、§6.3–6.4 | [第 28–30 页，系统启用](https://pcisig.com/sites/default/files/2026-01/PCI-SIG%20Unordered%20IO%20Webinar_Rev4_FINAL.pdf#page=28) · [第 31–34 页，取舍与边界](https://pcisig.com/sites/default/files/2026-01/PCI-SIG%20Unordered%20IO%20Webinar_Rev4_FINAL.pdf#page=31) |
 
 <a id="pcisig-uio-ecn"></a>
 ### PCI-SIG Unordered IO ECN
@@ -52,10 +52,10 @@
 
 | 正文章节 | Base 6.2 定位 |
 |---|---|
-| §2.1–2.3，Type 和请求头 | 表 2-5，§2.2.1.2、§2.2.5.2、§2.2.7.2，图 2-7、2-45 |
-| §2.4、§4.1，完成格式及计账 | §2.2.6.2、§2.2.9.2、§2.3.1.2–3，图 2-11、2-83、2-84 |
-| §4.2，重排和可见性 | §2.4.2–4，表 2-44、2-45 |
-| §3，配置空间和实际启用 | 表 2-46，§7.5.3、§7.7.9、§7.9.29 |
+| §6.1，Type 和请求头 | 表 2-5，§2.2.1.2、§2.2.5.2、§2.2.7.2，图 2-7、2-45 |
+| §6.1–6.2，完成格式及计账 | §2.2.6.2、§2.2.9.2、§2.3.1.2–3，图 2-11、2-83、2-84 |
+| §6.2，重排和可见性 | §2.4.2–4，表 2-44、2-45 |
+| §6.3，配置空间和实际启用 | 表 2-46，§7.5.3、§7.7.9、§7.9.29 |
 
 [原站或官方入口](https://pcisig.com/PCIExpress/Specs/Base/_6.2)
 

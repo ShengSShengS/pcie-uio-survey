@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 350" width="720" height="350" role="img" aria-labelledby="title description">
+  <title id="title">OCP NIC 模型在两个地址范围的吞吐对照</title>
+  <desc id="description">柱形图，横轴每秒 GB，从 0 到 120。较小地址范围两组都是约 108；接近 60K MiB 时 Strict 约 73，UIO 约 90。数值从 Arm 与 Broadcom OCP 讲稿第 12 页估读，是模型结果。</desc>
+  <rect x="1" y="1" width="718" height="348" rx="12" fill="#f8fbff" stroke="#c5d5e3"/>
+  <g font-family="Microsoft YaHei, PingFang SC, Noto Sans CJK SC, sans-serif" fill="#182634">
+    <g stroke="#d0dde7" stroke-width="1">
+      <path d="M155 47 V128 M315 47 V128 M475 47 V128 M635 47 V128 M155 177 V283 M315 177 V283 M475 177 V283 M635 177 V283"/>
+    </g>
+    <g font-size="21" font-weight="700">
+      <text x="24" y="38">较小地址范围</text>
+      <text x="24" y="168">接近 60K MiB</text>
+    </g>
+    <g font-size="19" fill="#445d71">
+      <text x="78" y="75">Strict</text><text x="78" y="115">UIO</text>
+      <text x="78" y="205">Strict</text><text x="78" y="245">UIO</text>
+    </g>
+    <g fill="#778d9e"><rect x="155" y="52" width="432" height="30"/><rect x="155" y="182" width="292" height="30"/></g>
+    <g fill="#075e92"><rect x="155" y="92" width="432" height="30"/><rect x="155" y="222" width="360" height="30"/></g>
+    <g font-size="19" font-weight="700">
+      <text x="599" y="75">约 108</text><text x="599" y="115">约 108</text>
+      <text x="459" y="205">约 73</text><text x="527" y="245">约 90</text>
+    </g>
+    <path d="M155 283 H635" stroke="#90a6b8"/>
+    <g text-anchor="middle" font-size="18" fill="#445d71">
+      <text x="155" y="307">0</text><text x="315" y="307">40</text>
+      <text x="475" y="307">80</text><text x="635" y="307">120 GB/s</text>
+    </g>
+    <text x="24" y="331" font-size="17" fill="#445d71">Arm / Broadcom 模型，按 OCP 讲稿第 12 页近似读图</text>
+  </g>
+</svg>

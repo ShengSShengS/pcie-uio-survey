@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 790 358" width="790" height="358" role="img" aria-labelledby="title description">
+  <title id="title">慢写与无依赖快读的等待对照</title>
+  <desc id="description">这是顺序门控示意，没有时间刻度。传统严格排序让独立快读等待先到慢写；启用 UIO 后，若目标和路径有资源，快读可以独立完成。慢写依然需要同样的目标工作。</desc>
+  <defs>
+    <pattern id="wait" patternUnits="userSpaceOnUse" width="8" height="8" patternTransform="rotate(45)">
+      <rect width="8" height="8" fill="#f2e8dc"/>
+      <path d="M0 0 V8" stroke="#be8869" stroke-width="2"/>
+    </pattern>
+    <marker id="time" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M1 1 L9 5 L1 9 Z" fill="#506679"/>
+    </marker>
+  </defs>
+  <rect x="1" y="1" width="788" height="356" rx="12" fill="#f8fbff" stroke="#c5d5e3"/>
+  <g font-family="Microsoft YaHei, PingFang SC, Noto Sans CJK SC, sans-serif" fill="#182634">
+    <text x="24" y="37" font-size="23" font-weight="700">传统严格排序示例</text>
+    <text x="24" y="81" font-size="19">先到的慢写</text>
+    <text x="24" y="125" font-size="19">独立快读</text>
+    <text x="24" y="190" font-size="23" font-weight="700">UIO，路径和目标有可用资源</text>
+    <text x="24" y="234" font-size="19">先到的慢写</text>
+    <text x="24" y="278" font-size="19">独立快读</text>
+    <g fill="#dae3ea" stroke="#90a6b8">
+      <rect x="170" y="60" width="367" height="30" rx="3"/>
+      <rect x="170" y="213" width="367" height="30" rx="3"/>
+    </g>
+    <g text-anchor="middle" font-size="18">
+      <text x="353.5" y="82">等待慢目标按规则处理写入</text>
+      <text x="353.5" y="235">等待慢目标按规则处理写入</text>
+    </g>
+    <rect x="242" y="104" width="295" height="30" rx="3" fill="url(#wait)" stroke="#bb896d"/>
+    <text x="389" y="126" text-anchor="middle" font-size="18" fill="#5d3726">快读被顺序规则挡住</text>
+    <g fill="#e4f3fc" stroke="#1277ad" stroke-width="2">
+      <rect x="540" y="104" width="112" height="30" rx="3"/>
+      <rect x="242" y="257" width="112" height="30" rx="3"/>
+    </g>
+    <g text-anchor="middle" font-size="18" font-weight="600" fill="#075e92">
+      <text x="596" y="126">读出结果</text><text x="298" y="279">读出结果</text>
+    </g>
+    <path d="M24 153 H766 M170 320 H758" fill="none" stroke="#a8bfce" stroke-width="1.5"/>
+    <path d="M170 320 H758" stroke="#506679" stroke-width="1.5" marker-end="url(#time)"/>
+    <text x="24" y="330" font-size="17" fill="#445d71">先后顺序</text>
+    <text x="748" y="345" text-anchor="end" font-size="17" fill="#445d71">示意，无时间刻度</text>
+  </g>
+</svg>

@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 340" width="720" height="340" role="img" aria-labelledby="title description">
+  <title id="title">普通写与 UIO 写的完成路径</title>
+  <desc id="description">两行分别画出普通写与 UIO 写。两种写请求都从发起方到目标，只有 UIO 写的目标会返回事务完成。</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto">
+      <path d="M1 1 L9 5 L1 9 Z" fill="#294259"/>
+    </marker>
+    <marker id="return" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto">
+      <path d="M1 1 L9 5 L1 9 Z" fill="#075e92"/>
+    </marker>
+  </defs>
+  <rect x="1" y="1" width="718" height="338" rx="12" fill="#f8fbff" stroke="#c5d5e3"/>
+  <line x1="26" y1="148" x2="694" y2="148" stroke="#c5d5e3"/>
+  <g font-family="Microsoft YaHei, PingFang SC, Noto Sans CJK SC, sans-serif" fill="#182634">
+    <text x="26" y="38" font-size="24" font-weight="700">普通 PCIe 写</text>
+    <text x="26" y="187" font-size="24" font-weight="700">UIO 写</text>
+    <g fill="#fff" stroke="#a8bfce" stroke-width="2">
+      <rect x="26" y="57" width="162" height="56" rx="6"/>
+      <rect x="532" y="57" width="162" height="56" rx="6"/>
+      <rect x="26" y="207" width="162" height="102" rx="6"/>
+      <rect x="532" y="207" width="162" height="102" rx="6"/>
+    </g>
+    <g text-anchor="middle" font-size="22" font-weight="600">
+      <text x="107" y="93">发起方</text><text x="613" y="93">目标</text>
+      <text x="107" y="266">发起方</text><text x="613" y="266">目标</text>
+    </g>
+    <g fill="none" stroke-width="2.5">
+      <path d="M193 85 H526" stroke="#294259" marker-end="url(#arrow)"/>
+      <path d="M193 240 H526" stroke="#294259" marker-end="url(#arrow)"/>
+      <path d="M526 285 H193" stroke="#075e92" marker-end="url(#return)"/>
+    </g>
+    <g x="360" text-anchor="middle" font-size="20">
+      <text x="360" y="75" fill="#294259">发送 MWr，携带数据</text>
+      <text x="360" y="122" fill="#445d71">无逐笔事务层完成</text>
+      <text x="360" y="230" fill="#294259">发送 UIOMWr，携带数据</text>
+      <text x="360" y="275" fill="#075e92" font-weight="700">返回 UIOWrCpl</text>
+      <text x="360" y="312" fill="#445d71">报告完成状态和覆盖量</text>
+    </g>
+  </g>
+</svg>
