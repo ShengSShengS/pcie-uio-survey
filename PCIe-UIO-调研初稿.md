@@ -10,23 +10,37 @@
 
 例如网卡先写包数据，再写「数据就绪」标志。传统路径允许网卡提前把标志交给互连，由互连保证消费者看到标志时数据已可读。改用 UIO 后，网卡等这批数据的成功完成，再发就绪标志。独立的读写可以继续推进。 [PCI-SIG 讲稿第 9、16、22 页][source-order] · [Linux DMA 内存屏障][barrier]
 
+这里有三个时点。相邻 PCIe 端口的链路确认表示包走完了这一跳。UIO 写完成由本笔写的完成方返回。CPU 看到就绪标志后，仍按驱动约定同步和读取数据。例如，对一致性 DMA 描述符，驱动可在读到设备交还所有权后执行 `dma_rmb()`，再读取描述符里的其他字段。 [PCI-SIG 讲稿第 7、16 页][uio-flow] · [Linux DMA 内存屏障][barrier]
+
 PCI-SIG 在 2023 年 4 月发布 UIO ECN，同年 7 月纳入 PCIe Base 6.1。它是可选能力，所经链路须运行于 Flit Mode。 [UIO ECN][ecn] · [Base 6.1 发布记录][base-61] · [Cadence 6.1 UIO 说明][cadence]
 
 ## 2. UIO 为什么可能有用
 
-### 2.1 独立快读可以绕开慢写
+### 2.1 慢写从哪里来，为什么会拖住独立快读
 
-假设一笔写要去较慢的远端内存，后到的读只读本地的另一个缓冲区。两笔业务互不依赖，但在适用的传统严格排序下，读结果可能要等写推进。**队头阻塞（HOL）**就是前面的事务挡住已经可以处理的后续事务。路径和目标有空余资源时，UIO 允许这笔快读先完成。 [PCI-SIG 讲稿第 10、15–16 页][uio-flow] · [OCP 讲稿第 10–11 页][ocp-model]
+同一张网卡可以一边把接收的包写入 **Socket 1 的 RX 缓冲区**，一边读取 **Socket 0 的另一条 TX 队列**，取下一笔发送工作的描述符。两笔访问地址不同，TX 可以继续取描述符，无须等待 RX 数据。以下是用于解释机制的工作负载例子，OCP 公开模型也分别建模了 RX payload 写和 TX 描述符读。 [OCP 第 9–11 页][ocp-model]
+
+| 写延迟为什么不同 | 一笔具体的写会多做什么 |
+|---|---|
+| **目标位置不同** | NIC 接在 Socket 0，写本地内存可留在本地互连。写 Socket 1 主存则要走 Socket 间互连，并等远端目标接收和处理。即使采用 Direct Home，这一段仍在。 |
+| **同一地址的缓存状态不同** | 前一次写目标行时没有其他副本，后一次写只覆盖 16 B，而另一个核心缓存里持有该行的最新脏数据。后一次可能要发 snoop、取回旧行并合并未覆盖的字节，即便地址和拓扑都相同。 |
+| **入口或目标的排队不同** | 比如一次 RX 突发写满远端端口或内存控制器的队列，写必须等缓冲或信用释放。某些支持 I/O 写入 LLC 的平台上，命中可直接更新，未命中时还可能要分配新行、逐出旧行并写回脏数据。 |
+
+这些延迟可能同时发生。Intel 在特定双路 Xeon＋40G NIC 的 DDIO 测试中把转发核从本地移到远端，报告的入站 PCIe 写平均延迟从 **135 ns 变为 240 ns**。这是该平台和配置的实测，包含缓存和 NUMA 条件的变化。该数值不能用来推算单次跨 Socket 跳转的开销，测试也没有切换 UIO。 [Intel VTune Cookbook，架构背景与 Remote Socket Accesses][ddio] · [Arm Home Node 与 Snoop Filter][arm-ccn]
+
+**写本身慢，和把别人也拖慢，是两件事。** 在 RX/TX 例中，若本地目标和返回链路已有空闲资源，但现有传统排序规则仍要求 R 的结果等前序慢写推进，就发生了由保序造成的**队头阻塞（HOL）**。这个等待可能发生在读请求放行前，也可能发生在本地数据已准备好、读完成尚未返回时，取决于实现和适用的事务组合。下图画的是后一种。 [PCI-SIG 第 10–13、15–16 页][ordering] · [OCP 第 10–11 页][ocp-model]
 
 ![模型机制示意：移除排序等待后，独立快读可以先完成，慢写仍由自己的目标处理。](./assets/diagrams/uio-independent-read.svg)
 
-如果两笔事务挤在同一个饱和出口，或者后面的读确实在读前面写入的数据，等待仍然存在。比较延迟时分开看**因顺序被挡了多久**，以及**目标实际花了多久**。 [PCI-SIG 讲稿第 26、31 页][tradeoff]
+UIO 能解除的是图里的**顺序等待**。若远端出口已满，而本地读有可走的独立路径，它仍有机会先完成。若两笔事务都堵在同一个已满的队列、出口或返回通道，改排序规则也得等资源。若后面的读就是在读前一笔写的数据，发起方仍须按应用约定满足这条依赖。 [PCI-SIG 讲稿第 16、22、26、31 页][tradeoff]
 
 ### 2.2 多条路径可以独立搬运数据
 
 设备可把互不依赖的数据 A、B 分开写。B 即使先完成，只要通知代表「A 和 B 都就绪」，源端就还要等 A。对这样的批次，源端掌握发布时点，路径可以各自调度。两个实际可用的入口或链路仍由设备、平台和软件提供。 [PCI-SIG 讲稿第 18、22、25 页][multi-path]
 
 ![B 先完成，覆盖 A 和 B 的通知要等两份数据都写成功。](./assets/diagrams/requester-completion.svg)
+
+例如一块有两个 PCIe 入口的加速器同时写两个 NUMA 域，平台可以把每份数据从离其目标较近的入口发送。两个入口使写可以并行，UIO 写完成使源端能知道何时发布覆盖两份数据的通知。如果两笔写会覆盖同一地址，或第二笔要消费第一笔的结果，源端就需要把这两笔排好再发。 [PCI-SIG 第 18、22、25 页][multi-path] · [Base 6.2 排序与完成规则][spec-id]
 
 ### 2.3 保序职责转移到哪里，代价落在哪里
 
@@ -138,7 +152,21 @@ PCI-SIG 在 2023 年 4 月发布 UIO ECN，同年 7 月纳入 PCIe Base 6.1。�
 
 ### 3.1 同一笔跨 Socket 写的三条路
 
-**固定拓扑。** NIC 的物理链路接在 Socket 0 的 Root Port（RP0），写入地址属于 Socket 1 的 Home Agent（HA1）。包先进入 RP0，随后由主机内部选路。Direct Home 可以在**入站之后**把写直接送到 HA1。只有 NIC 另有一条可用链路接到 Socket 1 且业务选择它时，才能从物理入口开始绕过 Socket 0。 [PCI-SIG 讲稿第 17–18 页][dual] · [Arm CHI 地址映射][arm]
+#### 进入 Socket 0 的端口，与在 Socket 0 写缓存
+
+**可以直接把写交给 Socket 1 的 Home Agent（HA1）。** 如果 NIC 的物理链路只接 Socket 0 的 Root Port（RP0），PCIe 包仍从 RP0 入站。主机可以在入站后立即把写转发给 HA1，Socket 0 的 CPU 核无需参与搬运，入口也无需取得该行的写所有权。下文把这条内部路径称作 **Direct Home**。 [PCI-SIG 讲稿第 17–18 页][dual] · [Arm CHI 地址映射][arm]
+
+![第一行从 Socket 0 的 PCIe 端口入站后直达 HA1。第二行使用接在 Socket 1 的独立 PCIe 入口。第三行访问的是对端设备的 BAR。](./assets/diagrams/socket-ingress-topologies.svg)
+
+从 NIC 看，它发的是一笔**按地址路由的内存写**。驱动给设备可用的 DMA 地址，主机按平台的映射和地址解码确定目标 Home。NIC 在哪条物理链路发包，由拓扑和设备配置决定。图的第二行在 Socket 1 有另一条实际可用的 PCIe 入口。只有让业务走那条路径，包才会从 Socket 1 入站。第三行的 Switch 内直转是写对端设备的 BAR，走的是另一个地址目标及路由规则。 [Linux DMA 地址与 IOMMU][linux-dma-api] · [Arm CHI 地址映射][arm] · [Linux PCI P2PDMA][linux-p2pdma] · [PCI-SIG 第 18 页][multi-path]
+
+#### PCI-SIG 左图为什么先取数据，再写回
+
+因为图中的平台选择了**在 Socket 0 的 I/O 写缓存里修改这条远端 cache line**。假如 NIC 只写一条 64 B 线里的 16 B，执行合并的地方得保留另外 48 B。左图的做法是入口向 HA1 取到可写所有权和该行数据，在入口合并新字节，再把更新写回 HA1。原图还写明，如果正式更新前该行被 snoop 取走，入口会重新获取所有权及数据。左图画出的两趟分别是**取所有权与数据**和**写回与确认**。讲稿给的是这个写缓存实现的流程，未说明该实现选择入口分配的产品动机。 [PCI-SIG 第 17 页，左图步骤 2–4][dual] · [Arm Home Node 与 Snoop Filter][arm-ccn]
+
+从实现上看，入口缓存可以先收住突发中的小写。若几笔写命中同一行且规则允许合并，它也可以把多个字节更新汇成一次目标写回。对于分散到不同远端行的写，合并机会少，每行却可能都要取所有权、占用缓存项并等待写回。讲稿未测量这两种负载。对支持直接传递字节掩码并在目标合并的平台，下面的 B 路径是有意义的对照。 [PCI-SIG 第 17、26 页][dual] · [PCI-SIG 第 23 页，部分写的更新粒度][granularity]
+
+另一种实现可把 DMA 的新字节和掩码直接交给 HA1，在目标侧完成合并。下图固定 NIC 的入站端口和写地址，只改变入口是否分配写缓存，以及用传统 PCIe 还是 UIO。 **A、C 是 PCI-SIG 的示例，B 是本文的架构对照。** [PCI-SIG 第 17、26 页][dual] · [Arm CHI 地址映射][arm]
 
 ![三条路径使用同一个 RP0 和 HA1，只有 A 在入口取所有权并写回，只有 C 给 NIC 回 UIO 写完成。](./assets/diagrams/socket-three-paths.svg)
 
@@ -148,12 +176,18 @@ PCI-SIG 在 2023 年 4 月发布 UIO ECN，同年 7 月纳入 PCIe Base 6.1。�
 | **B · Legacy + Direct Home** | S0 把写本身送到 HA1。内部确认和消息数由实现决定 | 传统路径仍要保证发布顺序。此行是同拓扑的架构对照 |
 | **C · UIO + Direct Home** | 写直达 HA1，图中内部完成回到 S0，由 RC 给 NIC 回 UIO 写完成 | NIC 等本批相关成功完成，再发通知 |
 
-**A → B 是路由和写缓存的差异。B → C 是在同一路由下比较排序与回包。** HA1 仍主持一致性。例如目标行在另一颗 CPU 的缓存里且是脏的，部分写可能仍需 snoop、取回旧数据并合并未覆盖字节。若无缓存副本且可全行覆盖，目标通常少做这部分工作。PCI-SIG 第 17 页画的是 A 和 C 两种示例。 [PCI-SIG 讲稿第 17、26 页][dual] · [Arm CoreLink Home Node][arm-ccn] · [Intel DDIO Cookbook][ddio]
+**A → B 剩下多少跨 Socket 事务，取决于目标行当时的状态。** 三条路径里，HA1 都要主持对这个地址的一致性。以 B 为例，主数据已经直达 HA1。如果 Socket 0 的核心恰好持有该行的脏副本，HA1 仍可能发 snoop 回 Socket 0。这趟是为了处理**实际存在的缓存副本**，与 A 中为了让入口写缓存先取得所有权的那趟有不同原因。 [Arm CoreLink Home Node][arm-ccn] · [Intel DDIO Cookbook，入站写命中与未命中][ddio]
+
+| HA1 看到的状态 | Direct Home 到达 HA1 后还要做什么 |
+|---|---|
+| **整行覆盖，且无其他缓存副本** | 在允许该快路径的实现里，HA1 可提交新行，省去取旧字节和向别的 Socket 发 snoop。 |
+| **有共享的干净副本** | 按实现的一致性协议失效或更新这些副本。若一次写只覆盖部分字节，目标仍要保留其余字节。 |
+| **Socket 0 有最新脏副本，且是部分写** | HA1 可能要向当前持有者取最新旧字节，再合并新数据。这个额外的跨 Socket 交互在 B、C 都可能发生。 |
+
+**B 已经去掉了入口取行和写回。** 讲稿里的“两趟对一趟”是 A → C 的整条路径对照。B 是否还要回内部确认、确认何时发生，要看平台怎么兑现传统顺序。B → C 要比较的是**剩余的顺序等待**，以及**UIO 写完成和源端发布所增加的工作**。 [PCI-SIG 第 17、26、31 页][tradeoff]
 
 <details class="reading-notes" markdown="1">
 <summary>展开原页和补图 · 双 Socket、入口位置与 snoop</summary>
-
-![主存直达、第二物理入口和设备 BAR 的三种不同拓扑。](./assets/diagrams/socket-ingress-topologies.svg)
 
 ![无副本、共享副本和脏 owner 三种一致性路径。](./assets/diagrams/socket-home-coherency.svg)
 
@@ -165,22 +199,32 @@ PCI-SIG 在 2023 年 4 月发布 UIO ECN，同年 7 月纳入 PCIe Base 6.1。�
 
 两图都从各自底部的 **PCIe Device A** 开始，D0 归 CPU 1。Device B 画的是另一个根端口上的设备，本笔路径不经过它。左图的 CPU 0 中，灰色 Posted Queue 模拟传统排序域，黄色 Wr$ 是入口写缓存，LLC 和 DRAM 标的是处理一致性和存储的部件。沿编号读，① 入队，② 向 CPU 1 取得所有权和数据，③ 在 CPU 0 更新，④ 写回 CPU 1，等内部完成释放写缓存。下方的“两次”数的是②和④。
 
-右图保留 CPU 0 的 PCIe 入口，正向②却把写送给 CPU 1，③由目标写入并向入口返回完成，④再经 PCIe 回 Device A。下方说明把 Flag 的在途跟踪留给设备。讲稿的比较同时改变了写入位置和排序方案，下面加入 Legacy Direct Home 作为同路由对照。[讲稿][dual]
+右图保留 CPU 0 的 PCIe 入口，正向②直接把写送给 CPU 1，③由目标写入并向入口返回完成，④再经 PCIe 回 Device A。网卡在发 Flag 前跟踪这批完成。讲稿的比较同时改变了写入位置和排序方案，正文中的路径 B 用来单独对照路由。[讲稿][dual]
 
 </details>
 
 ### 3.2 已有 Direct Home、RO、IDO 和多 VC 的基线
 
-把快读放回同一张服务器。慢写走远端、快读走本地，两者若仍共用一个传统排序域，快读可能被顺序挡住。先从现有优化中定位这段等待。 [PCI-SIG ECN][ecn] · [RO 与 IDO 的实现说明][synopsys]
+**有时仍有意义。具体看 Direct Home 之后，互连是否还让互不依赖的流量彼此等待。** 以 §2.1 的 RX/TX 为例，假定同一 NIC 功能、同一流量类别（TC）中的远端 RX 写 **W0** 和本地 TX 描述符读 **R1** 仍受传统保序约束。RC 已把 W0 直送 HA1，R1 的数据也已在 HA0 准备好，但返回结果必须等 W0 达到有序放行点。UIO 此时可让 R1 先回 NIC。若 RX 的通知 **Flag** 要告诉软件 W0 已写好，NIC 仍须等 W0 的成功完成才发 Flag。下面的门画的是这个对照里放在读返回端的逻辑约束，具体芯片也可能在请求侧执行。 [PCI-SIG 第 10、16、22 页][uio-flow] · [OCP 第 10–11 页][ocp-model]
 
-| 已有手段 | 它改变什么 | 还要看什么 |
+![两笔访问已经由 Direct Home 分送两个 HA。传统排序仍可能把本地读结果挂在远端写进度上，UIO 发起方只把 RX 通知绑定到写完成。](./assets/diagrams/direct-home-ordering.svg)
+
+| 已有手段 | 在 W0/R1 例子里具体怎么用 | 仍需核对什么 |
 |---|---|---|
-| **Direct Home** | 直送目标 HA，省入口缓存绕路 | 快读是否仍等远端写达到有序释放点 |
-| **RO**（Relaxed Ordering） | 让适用事务按属性放宽顺序 | 快读与慢写这组 TLP 是否已经可以越过 |
-| **IDO**（ID-Based Ordering） | 按适用的事务 ID 规则缩小排序约束 | 同一功能发出的流是否仍绑定在一起 |
-| **多 VC**（Virtual Channel） | 给可分流量独立通道和部分队列、信用 | 两路后续是否仍争用同一出口或 HA |
+| **Direct Home** | W0 直送 HA1，R1 直送 HA0 | 不同目标地址消除了入口绕路。还要查现有排序规则允许 R1 在 W0 的哪个时点放行 |
+| **RO**（Relaxed Ordering） | 若事务类型和属性允许，可给独立流量放宽顺序。Vera 指南给出了跨 Socket 和按注册内存区选用 RO 的例子 | 业务真实依赖仍需保证。查这对实际 TLP 和完成属性，确认 R1 是否**已经**可以越过 W0 |
+| **IDO**（ID-Based Ordering） | 允许符合规则的不同 ID 流量减少耦合 | 本例两笔来自同一 NIC 功能。仅打开 IDO 不会凭空给它们不同的 ID |
+| **多 VC**（Virtual Channel） | 如果网卡和路径允许，可把独立流分配给不同 TC，并映射到合适的 VC，使排队和流控部分隔离 | 两个逻辑队列仍可共享物理端口或 HA。把有依赖的业务分散到不同 TC 时，还要显式保证发布 |
 
-若这些优化已让独立快流及时通过，UIO 能省掉的排序等待就少。若快流仍在**有资源却被顺序挡住**，那段时间才是可归因的机会。可同时量快流 P99、RC 的排序停顿以及本批最后一个完成到通知的时间。这里是路径推断。AMD 白皮书可用于核对真实 I/O Die、NUMA 和跨 Socket 接线，Vera 手册则说明 P2P 写也可能受目的端带宽限制。 [PCI-SIG 讲稿第 26、31 页][tradeoff] · [AMD 拓扑][amd-topology] · [Vera P2P 带宽][vera-bandwidth]
+以下几种结果来自上述路径推导，分别对应不同的流量和限制。
+
+| 运行场景 | UIO 可能改变的那一段 |
+|---|---|
+| **有空闲本地路径，R1 仍等 W0 保序** | 可以让 R1 提前完成。也可能发生在同一 Socket 的不同 Home 或同一个 Home 上不冲突的访问，前提是留下来的等待确实由顺序造成。 |
+| **RO／IDO／独立 TC 已让 R1 及时返回** | 这组流量可进一步消除的顺序等待很小。如果设备另有确认多笔写已到达的需求，UIO 写完成还能作为观察点，代价是完成流量和状态。 |
+| **共同资源打满，或本批每步都有真依赖** | 若两笔都在等同一个出口或返回队列，带宽上限仍在。若 R1 改为读取 W0 的数据，或下一步是发布 W0 的 Flag，需要等 W0 满足依赖。低并发时更容易暴露回包往返。 |
+
+判定基线时可把三类观测放在同一份 trace。① W0 到目标的时间和目标服务时间是否变了。② R1 是没有信用、队列满，还是明明可处理却被排序条件挡住。③ NIC 从提交 W0 到收到写完成，再到发 Flag 各花了多久。若平台暴露相应迹线或计数器，再对照独立流的 P99 和返回侧 Cpl 占用。现有的 AMD 拓扑和 NVIDIA Vera 文档可帮助定位真实平台的接线、带宽上限与 RO 策略，尚未给出这一组 Legacy/UIO 对照。 [PCI-SIG 第 26、31 页][tradeoff] · [RO/IDO 说明][synopsys] · [AMD 拓扑][amd-topology] · [Vera 带宽与 RO][vera-ro]
 
 <details class="reading-notes" markdown="1">
 <summary>展开原页 · AMD EPYC 和 NVIDIA Vera 的公开平台对照</summary>
@@ -224,7 +268,7 @@ Arm / Broadcom 建模了 NIC 的发送（TX）、接收（RX）和主机内存�
 | 60K MiB | 模型扫描的总缓冲区地址范围 |
 | Strict 对照 | 指定的传统严格顺序模型。讲稿未给出 Direct Home、RO、IDO、多 VC 都调优后的同平台对照，也未给出硅片实测 |
 
-模型说明这种阻塞**可以**传播到独立流。具备这些优化的服务器还剩多少阻塞，要看本机的队列、流控和路由。 [OCP 第 9–13 页][ocp-model]
+模型说明写延迟**可以通过排序规则传播给独立读**。曲线扫描改变的是地址范围。公开页没有逐项测量 Socket 间网络、一致性 snoop、缓存或目标队列各自贡献了多少。所以可以用它理解 §3.2 的机制，平台上是否存在同样的瓶颈还要查本机路径。 [OCP 第 9–13 页][ocp-model]
 
 <details class="reading-notes" markdown="1">
 <summary>展开 OCP 第 9–13 页 · 六类事务和两种测量口径</summary>
@@ -271,6 +315,8 @@ Arm / Broadcom 建模了 NIC 的发送（TX）、接收（RX）和主机内存�
 
 ![GPU 将独立分片写到对端，覆盖两个分片的通知等两路完成。](./assets/diagrams/gpu-p2p.svg)
 
+例如分片 A 走低负载的分支，分片 B 的分支正排队。若消费方能先处理 A，源端可为 A 单独发就绪通知。若消费方需要两份数据一起运行，就必须等 B。路径也要确实可用。驱动需要能映射对端设备的地址，系统的交换机与 Root Complex 策略要允许相应的 P2P 路由。NCCL 选了 GPU P2P 或平台使用 NVLink，单凭这些信息无法判断 PCIe UIO 是否在线上启用。 [Linux P2PDMA 路由][linux-p2pdma] · [NCCL 路径选择][nccl] · [PCI-SIG 第 18、22、25 页][multi-path]
+
 <details class="reading-notes" markdown="1">
 <summary>展开原页和拓扑 · 多入口、多链路与多路径</summary>
 
@@ -311,12 +357,14 @@ Arm / Broadcom 建模了 NIC 的发送（TX）、接收（RX）和主机内存�
 
 [CXL 4.0 §2.2.1 与 §9.16][cxl] · [CXL Consortium 讲稿第 17–18 页][cxl-webinar]
 
+例如目标的地址交错粒度是 256 B。偏移 224 B 起的 64 B 跨了两个目标，源端按边界拆成两个 32 B 请求。两段数据即使都走同一台 Switch，接收它们的内存设备也可能不同。某一段命中 HDM-DB 且有主机缓存冲突时，由**该内存设备**发起 Back-Invalidate。协议允许数据就地在交换机下转发，一致性消息仍可能返回主机，写完成时间要计入这段交互。 [CXL 4.0 §2.2.1、§9.16.1 与表 9-18][cxl]
+
 <details class="reading-notes" markdown="1">
 <summary>展开原页和补图 · HDM 解码、BI 与 SK hynix 专利</summary>
 
 ![UIO 请求留在 Switch 下；目标需要时发 CXL.mem BI。](./assets/diagrams/cxl-hdm-backing.svg)
 
-一个具体地址例。若两个目标按 256 B 交错，从窗口偏移 224 B 开始的 64 B 请求横跨两个目标。Requester 可切为偏移 224 B 和 256 B 的两个 32 B 请求，并分别跟踪完成。具备该路径配置的 Switch 可能先按起始地址把越界包转发，目标还会检查访问范围。目标判定部分匹配时，按表 9-18 返回 Completer Abort，写不提交。 [CXL 4.0 表 9-18 与注释][cxl]
+正文例子如果没有正确拆请求，具备该路径配置的 Switch 可能先按起始地址把越界包转发。目标还会检查访问范围，判定部分匹配时，按表 9-18 返回 Completer Abort，写不提交。 [CXL 4.0 表 9-18 与注释][cxl]
 
 [原件｜CXL 3.0 公开讲座 · PDF 第 17 页](https://computeexpresslink.org/wp-content/uploads/2023/12/CXL_3.0-Webinar_FINAL.pdf#page=17) · [在网页版对照阅读](https://shengsshengs.github.io/pcie-uio-survey/#original-cxl-17)
 
@@ -359,6 +407,8 @@ Arm / Broadcom 建模了 NIC 的发送（TX）、接收（RX）和主机内存�
 
 ![NVMe 专利思路中的三件事：SSD 写 CQE、收到 PCIe 写完成、再发 MSI-X。](./assets/diagrams/nvme-cqe-notification.svg)
 
+**通知先到为什么会出问题。** 以 NVMe 读命令为例，CPU 看到这条 CQE，通常就可以按驱动约定读取对应的主存数据。SSD 因此要先保证 payload 写入的发布顺序。专利里的 UIO 写完成确认的是 **CQE 这笔写**。如果 payload 走传统 Posted Write，就要另用适用的同步保证 payload 已可供消费，再发布 CQE。RDMA 的对应问题是，CPU 在主存里看到 CQE 时，GPU 可能正运行另一个 kernel。PCIe 写完成只覆盖所匹配的 DMA 事务，GPU 何时能安全使用数据仍须满足 CUDA 或传输提供方的同步契约。 [SanDisk 专利图 4–5][sandisk] · [Linux DMA 屏障][barrier] · [GPUDirect RDMA 同步与内存排序][gpu-order] · [libfabric EFA][efa]
+
 <details class="reading-notes" markdown="1">
 <summary>展开原页和补图 · SanDisk 专利与 RDMA 消费路径</summary>
 
@@ -383,6 +433,8 @@ Arm / Broadcom 建模了 NIC 的发送（TX）、接收（RX）和主机内存�
 常见的 NUMA-local 收发把网卡、包缓冲区和轮询核运行在同一侧。网卡写包和队列状态，核心轮询后读包。如果瓶颈是每包 CPU 时间、缓存局部性或网口，改变 PCIe 顺序无法解除这类限制。按包等写完成还可能增加队列通知的等待。 [DPDK PMD 指南][dpdk] · [mlx5 PMD 优化][mlx5] · [PCI-SIG 第 31 页][tradeoff]
 
 ![远端 worker 使后续 CPU 访问跨 Socket，远端包缓冲区则使 NIC 的 DMA 跨 Socket。](./assets/diagrams/dpdk-numa-paths.svg)
+
+例如网卡和包缓冲区都在 Socket 0，只把处理核移到 Socket 1。此时可能是 CPU 去读远端描述符或包数据，或缓存行在两个域之间移动。再看另一个配置，核留在 Socket 0，包缓冲区却分配在 Socket 1，此时是网卡的写本身走远端路径。还可能出现第三种情况，即页的 Home 位置不变，远端核心持有了缓存副本，于是 **本地 DMA 也触发了跨 Socket 一致性消息**。光看到互连有流量，还要追发起者、地址和消息类型才能分辨。 [DPDK 的 NUMA 与私有缓冲池原则][dpdk] · [Intel VTune Cookbook 的远端处理核与 DDIO 路径][ddio]
 
 两项公开硬件实测给出了局部性和核心处理能力的对照。两份报告都没有切换 UIO。
 
@@ -443,6 +495,8 @@ Arm / Broadcom 建模了 NIC 的发送（TX）、接收（RX）和主机内存�
 | **Intel DDIO、E830 / DPDK** | 真实平台的本地性、缓存与转发包速率对照 | 实测了其它变量。没有 UIO 开关对照。 [Intel VTune][ddio] · [DPDK Test #8][dpdk-perf] |
 
 目前仍缺**具名平台的 UIO 链路抓包**，以及**同一平台、同一优化 Legacy 基线下的 UIO 开关实测**。对目标服务器，先从 §3 的三条路径确认哪里改变了路由、哪里还在等顺序，再看快流变化是否足以抵消新增回包和通知等待。 [证据目录](./evidence/README.md)
+
+这个对照至少要固定 NIC 所接 Root Port、DMA 缓冲区放置、读写比例，以及适用的 RO、IDO 和 VC 配置。若打开 UIO 时一同改变了路由或内存亲和性，端到端数据仍能描述整体变化，具体哪段变化来自保序需要另做归因。 [PCI-SIG 双 Socket 对照][dual] · [OCP 模型基线][ocp-model] · [Intel NUMA 对照][ddio]
 
 <details class="reading-notes" markdown="1">
 <summary>展开原页 · PCI-SIG 对收益和后续方向的总结</summary>
@@ -516,6 +570,8 @@ UIO 有两种请求和三种完成。写请求使用 P 类信用，同时需要�
 ### 6.2 完成计账、可见性和混用
 
 一组请求需要同时满足两个条件才可用于成功发布：应返回的覆盖全部收齐，相关完成均成功。64 B 更新粒度、256 B 默认地址边界与 256 B 链路 Flit 是三条不同的规则。 [Base 6.2][spec-id]
+
+例如，从偏移 64 B 开始写 128 B，仍落在同一个自然对齐的 256 B 地址区间，但跨两个 64 B 块。两个块各自满足更新粒度要求，观察者可能只看到其中一块先变新。应用若要发布覆盖两块的 Flag，要等两块对应的成功完成都已计入。Flit 怎样装这些请求与数据由链路编码决定。 [Base 6.2 §2.2.9.2、§2.4.4.2、§7.7.9][spec-id]
 
 <details class="reading-notes" markdown="1">
 <summary>展开 48 DW 算例、同步规则与可扩展边界</summary>
@@ -721,6 +777,7 @@ UIO 有两种请求和三种完成。写请求使用 P 类信用，同时需要�
 [arm]: ./evidence/README.md#arm-chi-sam
 [arm-ccn]: ./evidence/README.md#arm-ccn-home-node
 [linux-p2pdma]: ./evidence/README.md#linux-pci-p2pdma
+[linux-dma-api]: ./evidence/README.md#linux-dma-api-howto
 [amd-topology]: ./evidence/README.md#amd-epyc-9005
 [vera]: ./evidence/README.md#nvidia-vera-io
 [vera-bandwidth]: https://docs.nvidia.com/dccpu/vera-perf-tuning-guide/optimize-io-perf.html#pcie-peer-to-peer-bandwidth

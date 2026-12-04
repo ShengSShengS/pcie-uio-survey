@@ -407,6 +407,15 @@ HDM-DB 一致性和 CXL.io UIO 到 HDM 的直达条件。第 895 页有完整的
 
 ## 软件与验证
 
+<a id="linux-dma-api-howto"></a>
+### Linux Dynamic DMA Mapping Guide
+
+**线上内核文档。** CPU and DMA addresses；Types of DMA mappings。
+
+区分设备用于 DMA 的地址、主机物理地址、可选的 IOMMU 映射及驱动侧同步。用于解释设备选择 PCIe 物理入口和主机按地址选择 Home 属于不同环节。
+
+[Linux DMA Mapping Guide 原文](https://docs.kernel.org/core-api/dma-api-howto.html)
+
 <a id="linux-memory-barriers"></a>
 ### Linux memory barriers
 

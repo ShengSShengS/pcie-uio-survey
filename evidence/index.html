@@ -67,6 +67,7 @@
 </ul>
 </li>
 <li><a href="#heading-软件与验证">软件与验证</a><ul>
+<li><a href="#heading-linux-dynamic-dma-mapping-guide">Linux Dynamic DMA Mapping Guide</a></li>
 <li><a href="#heading-linux-memory-barriers">Linux memory barriers</a></li>
 <li><a href="#heading-linux-msi-driver-guide">Linux MSI Driver Guide</a></li>
 <li><a href="#heading-linux-bus-independent-device-accesses">Linux Bus-Independent Device Accesses</a></li>
@@ -361,6 +362,11 @@
 <p>具名交换机规格；UIO 路径配置及实测待核实。</p>
 <p><a href="https://www.broadcom.com/products/pcie-switches-retimers/expressfabric/gen6/pex90104">原站或官方入口</a></p>
 <h2 id="heading-软件与验证">软件与验证</h2>
+<p><a id="linux-dma-api-howto"></a></p>
+<h3 id="heading-linux-dynamic-dma-mapping-guide">Linux Dynamic DMA Mapping Guide</h3>
+<p><strong>线上内核文档。</strong> CPU and DMA addresses；Types of DMA mappings。</p>
+<p>区分设备用于 DMA 的地址、主机物理地址、可选的 IOMMU 映射及驱动侧同步。用于解释设备选择 PCIe 物理入口和主机按地址选择 Home 属于不同环节。</p>
+<p><a href="https://docs.kernel.org/core-api/dma-api-howto.html">Linux DMA Mapping Guide 原文</a></p>
 <p><a id="linux-memory-barriers"></a></p>
 <h3 id="heading-linux-memory-barriers">Linux memory barriers</h3>
 <p><strong>原件定位。</strong> DMA 描述符与 dma_rmb 示例</p>

@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 455" width="1000" height="455" role="img" aria-labelledby="title description">
+  <title id="title">Direct Home 分开目的地，传统保序仍可能关联两笔事务</title>
+  <desc id="description">同一 NIC 的本地 TX 描述符读 R1 和远端 RX 数据写 W0 进入 Socket 0 的 Root Complex。读去本地 HA0，写去远端 HA1。在示意的传统基线中，R1 的返回按顺序等待 W0。有可用资源的 UIO 路径允许 R1 先回，NIC 等 W0 完成再发 RX 的 Flag。</desc>
+  <defs>
+    <marker id="blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto">
+      <path d="M1 1 L9 5 L1 9 Z" fill="#075e92"/>
+    </marker>
+    <marker id="grey" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto">
+      <path d="M1 1 L9 5 L1 9 Z" fill="#40596f"/>
+    </marker>
+  </defs>
+  <rect x="1" y="1" width="998" height="453" rx="12" fill="#f8fbff" stroke="#c5d5e3"/>
+  <g font-family="Microsoft YaHei, PingFang SC, Noto Sans CJK SC, sans-serif" fill="#182634">
+    <text x="24" y="37" font-size="25" font-weight="700">同一入口，两笔独立访问，两处目的地</text>
+    <rect x="24" y="108" width="187" height="106" rx="8" fill="#fff" stroke="#a8bfce" stroke-width="2"/>
+    <rect x="338" y="86" width="223" height="142" rx="8" fill="#edf4fb" stroke="#a8bfce" stroke-width="2"/>
+    <rect x="798" y="74" width="178" height="79" rx="8" fill="#e8f5fd" stroke="#2676a5" stroke-width="2"/>
+    <rect x="798" y="188" width="178" height="79" rx="8" fill="#fff" stroke="#a8bfce" stroke-width="2"/>
+    <g text-anchor="middle" font-size="22" font-weight="700">
+      <text x="118" y="143">同一 NIC 功能</text>
+      <text x="450" y="126">Socket 0 · RC</text>
+      <text x="887" y="103">本地 HA0</text>
+      <text x="887" y="217">远端 HA1</text>
+    </g>
+    <g text-anchor="middle" font-size="17" fill="#415b70">
+      <text x="118" y="176">发 W0 和 R1</text>
+      <text x="450" y="158">按地址把请求分开</text>
+      <text x="450" y="194">处理完成的返回</text>
+      <text x="887" y="133">TX 描述符</text>
+      <text x="887" y="247">RX 数据缓冲区</text>
+    </g>
+    <g fill="none" stroke-width="2.5">
+      <path d="M216 135 H333" stroke="#40596f" marker-end="url(#grey)"/>
+      <path d="M333 192 H216" stroke="#075e92" marker-end="url(#blue)"/>
+      <path d="M566 111 H794" stroke="#075e92" marker-end="url(#blue)"/>
+      <path d="M793 138 H708 V180 H566" stroke="#075e92" stroke-dasharray="6 4" marker-end="url(#blue)"/>
+      <path d="M566 213 H739 V233 H793" stroke="#40596f" marker-end="url(#grey)"/>
+    </g>
+    <g text-anchor="middle" font-size="17">
+      <text x="275" y="123">PCIe 请求</text>
+      <text x="275" y="214" fill="#075e92">读完成</text>
+      <text x="678" y="101" fill="#075e92">R1 · 本地读</text>
+      <text x="640" y="168" fill="#075e92">读结果就绪</text>
+      <text x="667" y="241">W0 · 直送远端</text>
+    </g>
+    <path d="M24 281 H976" stroke="#c5d5e3"/>
+    <rect x="24" y="300" width="458" height="126" rx="8" fill="#fff1e5" stroke="#b8774e"/>
+    <rect x="508" y="300" width="468" height="126" rx="8" fill="#e8f5fd" stroke="#2676a5"/>
+    <text x="42" y="335" font-size="21" font-weight="700">Legacy Direct Home</text>
+    <text x="526" y="335" font-size="21" font-weight="700">UIO Direct Home</text>
+    <g font-size="19">
+      <text x="42" y="369">R1 的返回仍可能等 W0 的有序放行点</text>
+      <text x="42" y="398">即使 HA0 已经准备好读数据</text>
+      <text x="526" y="369">有空余资源时，R1 可以先返回</text>
+      <text x="526" y="398">NIC 等 W0 成功完成后再发 RX Flag</text>
+    </g>
+  </g>
+</svg>

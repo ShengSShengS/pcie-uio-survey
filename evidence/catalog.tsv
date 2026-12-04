@@ -37,6 +37,7 @@ skhynix-patent	应用与产品	pdf	SK hynix UIO DMA 专利	https://patents.googl
 uio-translation-patent	应用与产品	pdf	PCIe UIO / 非 UIO 转换专利申请	https://patents.google.com/patent/US20260220068A1/en	US20260220068A1；2026-07-30	异构互连转换的专利申请，供研究边界和同步开销时参考。	
 astera-scorpio	应用与产品	html	Astera Labs Scorpio 产品页与互操作演示	https://www.asteralabs.com/products/scorpio-smart-fabric-switch/	P-Series；PCIe 6 SSD 展示	具名交换机和 PCIe 6 互操作线索；UIO 角色、启用及流量待核实。	astera
 broadcom-pex90104	应用与产品	html	Broadcom PEX90104 产品页	https://www.broadcom.com/products/pcie-switches-retimers/expressfabric/gen6/pex90104	PEX90000 系列；PCIe 6.0	具名交换机规格；UIO 路径配置及实测待核实。	broadcom
+linux-dma-api-howto	软件与验证	pointer	Linux Dynamic DMA Mapping Guide	https://docs.kernel.org/core-api/dma-api-howto.html	CPU and DMA addresses；Types of DMA mappings	区分设备 DMA 地址、主机物理地址、IOMMU 映射及驱动侧同步。	linux-dma-api
 linux-memory-barriers	软件与验证	html	Linux memory barriers	https://docs.kernel.org/core-api/wrappers/memory-barriers.html	DMA 描述符与 dma_rmb 示例	驱动的 DMA 可见性和同步，用于区别 CPU 屏障与 PCIe Completion。	barrier
 linux-msi	软件与验证	html	Linux MSI Driver Guide	https://docs.kernel.org/PCI/msi-howto.html	Why use MSIs?	说明现有 MSI/MSI-X 路径依靠适用的 PCI 排序约束发布数据。	msi
 linux-device-io	软件与验证	html	Linux Bus-Independent Device Accesses	https://docs.kernel.org/driver-api/device-io.html	PCI posted writes 与适用的读回	传统 MMIO 写入和特定条件下的读回刷新。	

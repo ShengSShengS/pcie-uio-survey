@@ -487,6 +487,18 @@
       "repo_assets": []
     },
     {
+      "id": "linux-dma-api-howto",
+      "collection": "软件与验证",
+      "mode": "pointer",
+      "title": "Linux Dynamic DMA Mapping Guide",
+      "url": "https://docs.kernel.org/core-api/dma-api-howto.html",
+      "locator": "CPU and DMA addresses；Types of DMA mappings",
+      "note": "区分设备 DMA 地址、主机物理地址、IOMMU 映射及驱动侧同步。",
+      "refs": "linux-dma-api",
+      "archive_status": "external",
+      "repo_assets": []
+    },
+    {
       "id": "linux-memory-barriers",
       "collection": "软件与验证",
       "mode": "html",
@@ -773,6 +785,10 @@
     "ddio": {
       "source_id": "intel-ddio",
       "original_url": "https://www.intel.com/content/www/us/en/docs/vtune-profiler/cookbook/2024-2/effective-utilization-of-intel-ddio-technology.html"
+    },
+    "linux-dma-api": {
+      "source_id": "linux-dma-api-howto",
+      "original_url": "https://docs.kernel.org/core-api/dma-api-howto.html"
     },
     "barrier": {
       "source_id": "linux-memory-barriers",
